@@ -30,6 +30,7 @@ import AboutUsManager from "./pages/AboutUs/AboutUsManager";
 import BannerManager from "./pages/BannerManagement/BannerManager";
 import LiveModerator from "./pages/BoardManager/LiveModerator";
 import ModeratorManager from "./pages/Moderator/ModeratorManager";
+import OfficialTitleManager from "./pages/OfficialTitle/OfficialTitleManager";
 import AudioRoomList from "./pages/BoardManager/AudioBoard/AudioRoomList";
 import VideoLiveList from "./pages/BoardManager/VideoBoard/VideoLiveList";
 import Support from "./pages/Support/Support";
@@ -366,6 +367,12 @@ export default function App() {
               <Route path="/moderator-management" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN]}>
                   <ModeratorManager />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/official-titles" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN]}>
+                  <OfficialTitleManager />
                 </ProtectedRoute>
               } />
 

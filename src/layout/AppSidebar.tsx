@@ -20,6 +20,7 @@ import {
   Percent,
   ShieldAlert,
   UserCog,
+  Award,
 } from "lucide-react";
 
 import { useSidebar } from "../context/SidebarContext";
@@ -239,6 +240,12 @@ const navItems: NavItem[] = [
         allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
       },
       {
+        name: "Official Titles",
+        path: "/official-titles",
+        icon: <Award size={18} />,
+        allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
+      },
+      {
         name: "Device Banned",
         path: "/device-banned",
         icon: <ShieldCheck size={18} />,
@@ -382,7 +389,7 @@ const navItems: NavItem[] = [
       },
 
       {
-        name: "Agora Sdk",
+        name: "Live RTC SDK",
         path: "/agora-sdk",
         icon: <Settings size={18} />,
         allowedRoles: [ROLES.MOTHER],
