@@ -13,7 +13,8 @@ import {
   Timestamp,
   where,
 } from "firebase/firestore";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Upload } from "lucide-react";
+import { BulkImportModal } from "../../components/BulkImportModal";
 import toast from "react-hot-toast";
 import { IdEntryCard } from "./IdEntryCard";
 import { IdEntryModal } from "./IdEntryModal";
@@ -41,6 +42,7 @@ export default function IdEntryManager() {
   const [tierFilter, setTierFilter] = useState("All");
   const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
 
   useEffect(() => {
     const q = query(collection(db, "store"), where("category", "==", "IdEntry"));
@@ -215,6 +217,12 @@ export default function IdEntryManager() {
           >
             <Plus size={18} /> Manual Entry
           </button>
+          <button
+            onClick={() => setIsBulkOpen(true)}
+            className="dark:bg-black dark:text-white text-black px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white"
+          >
+            <Upload size={18} /> Bulk Import
+          </button>
         </div>
       </div>
 
@@ -249,6 +257,12 @@ export default function IdEntryManager() {
         onClose={() => setIsManualModalOpen(false)}
         categoryName="IdEntry"
         packages={entries as any}
+      />
+      <BulkImportModal
+        isOpen={isBulkOpen}
+        kind="IdEntry"
+        existingImageUrls={entries.map((e) => e.imageURL)}
+        onClose={() => setIsBulkOpen(false)}
       />
     </div>
   );

@@ -4,9 +4,10 @@ import { db } from "../../lib/firebase";
 import { collection, getDocs, doc, deleteDoc, addDoc, updateDoc, query, serverTimestamp, where } from "firebase/firestore";
 import { GiftCard } from "./GiftCard";
 import { GiftModal } from "./GiftModal";
-import { Plus, Sparkles, Loader2 } from "lucide-react";
+import { Plus, Sparkles, Loader2, Upload } from "lucide-react";
 import { Gift } from "./types";
 import toast from "react-hot-toast";
+import { BulkImportModal } from "../../components/BulkImportModal";
 
 export default function GiftingManager() {
   const [gifts, setGifts] = useState<Gift[]>([]);
@@ -15,6 +16,7 @@ export default function GiftingManager() {
   const [modalFormat, setModalFormat] = useState<"svga" | "gif">("svga");
   const [editData, setEditData] = useState<Gift | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [selectedGiftId, setSelectedGiftId] = useState<string | null>(null);
   const [filter, setFilter] = useState("All categories");
   const [tierFilter, setTierFilter] = useState("All");
@@ -224,6 +226,16 @@ export default function GiftingManager() {
             <Plus size={16} />
             <span>+ Add SVGA Gift</span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => setIsBulkOpen(true)}
+            className="flex-1 md:flex-initial dark:text-white px-5 py-3 rounded-2xl font-bold text-xs flex items-center justify-center gap-2 border dark:border-gray-800 hover:bg-gray-50 dark:hover:bg-gray-800 shadow-sm active:scale-95 transition-all"
+            title="Import many uploaded gifts from JSON"
+          >
+            <Upload size={16} />
+            <span>Bulk Import</span>
+          </button>
         </div>
       </div>
 
@@ -331,6 +343,13 @@ export default function GiftingManager() {
         initialFormat={modalFormat}
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleSubmit}
+      />
+      <BulkImportModal
+        isOpen={isBulkOpen}
+        kind="Gift"
+        existingImageUrls={gifts.map((g) => g.imageURL)}
+        onClose={() => setIsBulkOpen(false)}
+        onDone={fetchGifts}
       />
     </div>
   );
