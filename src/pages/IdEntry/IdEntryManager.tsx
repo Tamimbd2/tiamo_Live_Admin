@@ -182,8 +182,8 @@ export default function IdEntryManager() {
         </div>
       </div>
 
-      <div className="mb-8 flex gap-3 text-nowrap justify-between items-center">
-        <div className="flex gap-3">
+      <div className="mb-8 flex flex-wrap gap-3 justify-between items-center">
+        <div className="flex flex-wrap gap-3">
           <select
             className="p-3 border dark:border-gray-800 rounded-xl outline-none text-sm bg-transparent dark:text-white text-black cursor-pointer"
             value={filter}
@@ -204,22 +204,22 @@ export default function IdEntryManager() {
             <option className="text-black" value="premium">Premium</option>
           </select>
         </div>
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-2.5">
           <button
             onClick={() => { setEditData(null); setIsModalOpen(true); }}
-            className="dark:bg-black dark:text-white text-black px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white"
+            className="dark:bg-black dark:text-white text-black px-4 py-2.5 sm:px-6 sm:py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white whitespace-nowrap"
           >
             <Plus size={18} /> Add Entry
           </button>
           <button
             onClick={() => setIsManualModalOpen(true)}
-            className="dark:bg-black dark:text-white text-black px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white"
+            className="dark:bg-black dark:text-white text-black px-4 py-2.5 sm:px-6 sm:py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white whitespace-nowrap"
           >
             <Plus size={18} /> Manual Entry
           </button>
           <button
             onClick={() => setIsBulkOpen(true)}
-            className="dark:bg-black dark:text-white text-black px-6 py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white"
+            className="dark:bg-black dark:text-white text-black px-4 py-2.5 sm:px-6 sm:py-3 rounded-xl text-sm font-bold flex items-center gap-2 border dark:border-gray-800 bg-white whitespace-nowrap"
           >
             <Upload size={18} /> Bulk Import
           </button>

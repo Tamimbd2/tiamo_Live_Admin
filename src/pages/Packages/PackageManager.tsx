@@ -134,7 +134,7 @@ export default function PackageManager({ categoryName }: PackageManagerProps) {
 
   return (
     <div className="min-h-screen mt-5">
-      <div className="flex justify-between items-center mb-10">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-10">
         <div className="flex items-center gap-2">
           <span className="text-blue-500"><Sparkles size={36} /></span>
           <div>
@@ -142,7 +142,7 @@ export default function PackageManager({ categoryName }: PackageManagerProps) {
             <p className="text-gray-500 text-xs mt-1 font-bold tracking-widest uppercase text-start">Inventory</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => { setPreselectedPackage(null); setIsManualModalOpen(true); }}
             className="dark:text-white md:px-6 md:py-4 rounded-2xl font-semibold px-4 py-3 flex border items-center gap-2 active:scale-95 transition-all dark:border-gray-800 bg-white dark:bg-gray-900 hover:bg-gray-50 dark:hover:bg-gray-800 shadow-sm"
