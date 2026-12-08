@@ -16,6 +16,9 @@ import {
 import {
   doc,
   updateDoc,
+  setDoc,
+  deleteDoc,
+  getDocs,
   deleteField,
   collection,
   query,
@@ -58,6 +61,39 @@ export const ManualPackageModal = ({
   const [chosenPackage, setChosenPackage] = useState<Gift | null>(null);
   const [validity, setValidity] = useState<string>("permanent"); // 'permanent', '7', '15', '30', '90'
   const [isProcessing, setIsProcessing] = useState(false);
+  const [userBagItems, setUserBagItems] = useState<any[]>([]);
+
+  const isSameCategory = (a?: string, b?: string) => {
+    const clean = (s?: string) => (s || "").toLowerCase().replace(/[\s_-]/g, "");
+    const ca = clean(a);
+    const cb = clean(b);
+    if (!ca || !cb) return false;
+    if (ca === cb) return true;
+    if ((ca === "entry" || ca === "identry") && (cb === "entry" || cb === "identry")) return true;
+    return false;
+  };
+
+  useEffect(() => {
+    if (!isOpen || !selectedUser?.uid) {
+      setUserBagItems([]);
+      return;
+    }
+    const bagRef = collection(db, "users", selectedUser.uid, "bag");
+    const unsub = onSnapshot(bagRef, (snap) => {
+      const now = Date.now();
+      const items = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((item: any) => {
+          if (!isSameCategory(item.category, categoryName)) return false;
+          if (item.expiresAt?.toDate) {
+            return item.expiresAt.toDate().getTime() > now;
+          }
+          return true;
+        });
+      setUserBagItems(items);
+    });
+    return () => unsub();
+  }, [isOpen, selectedUser?.uid, categoryName]);
 
   // Fetch users in real-time (Only depends on isOpen to avoid infinite re-render loops)
   useEffect(() => {
@@ -231,8 +267,24 @@ export const ManualPackageModal = ({
         assignedAt: serverTimestamp(),
       };
 
+      const isEntryCategory = isSameCategory(categoryName, "Entry");
+      const bagDocId = String(chosenPackage.id || Date.now());
+      await setDoc(
+        doc(db, "users", selectedUser.uid, "bag", bagDocId),
+        {
+          name: chosenPackage.name || categoryName,
+          imageURL: pkgUrl,
+          value: Number((chosenPackage as any).value || (chosenPackage as any).price || 0),
+          category: categoryName,
+          lastPurchasedAt: serverTimestamp(),
+          expiresAt: expiresAtValue,
+        },
+        { merge: true }
+      );
+
       await updateDoc(doc(db, "users", selectedUser.uid), {
         [`activeAddOns.${categoryName}`]: payload,
+        ...(isEntryCategory ? { idEntryUrl: pkgUrl } : {}),
       });
 
       toast.success(
@@ -249,6 +301,85 @@ export const ManualPackageModal = ({
     }
   };
 
+  const syncFallbackOrClear = async (uid: string, deletedImageUrl?: string) => {
+    const bagSnap = await getDocs(collection(db, "users", uid, "bag"));
+    const now = Date.now();
+    const remaining = bagSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((item: any) => {
+        if (!isSameCategory(item.category, categoryName)) return false;
+        if (item.expiresAt?.toDate && item.expiresAt.toDate().getTime() <= now) return false;
+        return true;
+      });
+
+    const isEntryCategory = isSameCategory(categoryName, "Entry");
+
+    if (remaining.length > 0) {
+      const nextItem: any = remaining[0];
+      const nextUrl = nextItem.imageURL || nextItem.imageUrl || "";
+      if (nextUrl) {
+        await updateDoc(doc(db, "users", uid), {
+          [`activeAddOns.${categoryName}`]: {
+            imageUrl: nextUrl,
+            name: nextItem.name || categoryName,
+            expiresAt: nextItem.expiresAt ?? null,
+            assignedAt: serverTimestamp(),
+          },
+          ...(isEntryCategory ? { idEntryUrl: nextUrl } : {}),
+        });
+        return nextItem.name || categoryName;
+      }
+    }
+
+    const deletePayload: Record<string, any> = {
+      [`activeAddOns.${categoryName}`]: deleteField(),
+    };
+    if (isEntryCategory) {
+      deletePayload["idEntryUrl"] = deleteField();
+      deletePayload["idEntry"] = deleteField();
+      deletePayload["entryAnimationUrl"] = deleteField();
+    } else if (categoryName.toLowerCase() === "vip package") {
+      deletePayload["activeAddOns.VIP Package"] = deleteField();
+      deletePayload["activeAddOns.Vip Package"] = deleteField();
+      deletePayload["activeAddOns.VIP"] = deleteField();
+      deletePayload["activeAddOns.Vip"] = deleteField();
+    } else if (categoryName.toLowerCase() === "vvip package") {
+      deletePayload["activeAddOns.VVIP Package"] = deleteField();
+      deletePayload["activeAddOns.Vvip Package"] = deleteField();
+      deletePayload["activeAddOns.VVIP"] = deleteField();
+      deletePayload["activeAddOns.Vvip"] = deleteField();
+    }
+    if (deletedImageUrl) {
+      // No-op reference to keep signature clean
+    }
+    await updateDoc(doc(db, "users", uid), deletePayload);
+    return null;
+  };
+
+  const handleDeleteBagItem = async (bagItem: any) => {
+    if (!selectedUser) return;
+    setIsProcessing(true);
+    const tid = toast.loading(`Removing ${bagItem.name || categoryName}...`);
+    try {
+      await deleteDoc(doc(db, "users", selectedUser.uid, "bag", bagItem.id));
+      const fallbackName = await syncFallbackOrClear(
+        selectedUser.uid,
+        bagItem.imageURL || bagItem.imageUrl
+      );
+      toast.success(
+        fallbackName
+          ? `Removed! Auto-switched default to "${fallbackName}".`
+          : `${bagItem.name || categoryName} removed completely.`,
+        { id: tid }
+      );
+    } catch (error: any) {
+      console.error(error);
+      toast.error("Failed to remove item", { id: tid });
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
   // Remove / Delete active package from user
   const handleDeleteFromUser = async () => {
     if (!selectedUser) return;
@@ -256,27 +387,26 @@ export const ManualPackageModal = ({
     setIsProcessing(true);
     const tid = toast.loading(`Removing ${categoryName}...`);
     try {
-      const deletePayload: Record<string, any> = {
-        [`activeAddOns.${categoryName}`]: deleteField(),
-      };
-      if (categoryName.toLowerCase() === "vip package") {
-        deletePayload["activeAddOns.VIP Package"] = deleteField();
-        deletePayload["activeAddOns.Vip Package"] = deleteField();
-        deletePayload["activeAddOns.VIP"] = deleteField();
-        deletePayload["activeAddOns.Vip"] = deleteField();
-      } else if (categoryName.toLowerCase() === "vvip package") {
-        deletePayload["activeAddOns.VVIP Package"] = deleteField();
-        deletePayload["activeAddOns.Vvip Package"] = deleteField();
-        deletePayload["activeAddOns.VVIP"] = deleteField();
-        deletePayload["activeAddOns.Vvip"] = deleteField();
+      // Also remove matching active item from user's bag if present
+      if (currentImageUrl) {
+        const matchingBag = userBagItems.filter(
+          (b) => (b.imageURL || b.imageUrl) === currentImageUrl
+        );
+        await Promise.all(
+          matchingBag.map((b) =>
+            deleteDoc(doc(db, "users", selectedUser.uid, "bag", b.id))
+          )
+        );
       }
 
-      await updateDoc(doc(db, "users", selectedUser.uid), deletePayload);
+      const fallbackName = await syncFallbackOrClear(selectedUser.uid, currentImageUrl);
 
       toast.success(
-        `${categoryName} successfully removed from ${
-          selectedUser.displayName || selectedUser.displayId || "user"
-        }`,
+        fallbackName
+          ? `Active ${categoryName} removed! Auto-equipped "${fallbackName}".`
+          : `${categoryName} successfully removed from ${
+              selectedUser.displayName || selectedUser.displayId || "user"
+            }`,
         { id: tid }
       );
     } catch (error: any) {
@@ -569,6 +699,59 @@ export const ManualPackageModal = ({
                     <p className="text-xs font-semibold text-gray-500 dark:text-gray-400">
                       This user does not currently have an active {categoryName}. You can select one below to give manually.
                     </p>
+                  </div>
+                )}
+
+                {userBagItems.length > 0 && (
+                  <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <p className="text-[11px] font-black uppercase text-gray-400 tracking-wider mb-2.5">
+                      Owned in User Bag ({userBagItems.length})
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {userBagItems.map((bItem) => {
+                        const bUrl = bItem.imageURL || bItem.imageUrl || "";
+                        const isEquipped = currentImageUrl && bUrl === currentImageUrl;
+                        return (
+                          <div
+                            key={bItem.id}
+                            className={`flex items-center justify-between gap-2 p-2.5 rounded-2xl border ${
+                              isEquipped
+                                ? "border-yellow-400 bg-yellow-50/40 dark:bg-yellow-950/20"
+                                : "border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/40"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 p-1 flex items-center justify-center shrink-0">
+                                {isSVGAUrl(bUrl) ? (
+                                  <SVGAPreview url={bUrl} />
+                                ) : bUrl ? (
+                                  <img src={bUrl} alt="" className="max-h-full object-contain" />
+                                ) : (
+                                  <Crown size={16} className="text-yellow-500" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold dark:text-white truncate">
+                                  {bItem.name || categoryName}
+                                </p>
+                                <p className="text-[10px] text-gray-500 truncate">
+                                  {isEquipped ? "Equipped" : formatExpiry(bItem.expiresAt)}
+                                </p>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={isProcessing}
+                              onClick={() => handleDeleteBagItem(bItem)}
+                              className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500 text-red-500 hover:text-white transition-all shrink-0"
+                              title="Delete from user's bag"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
