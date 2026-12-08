@@ -10,6 +10,7 @@ export default function CommissionManager() {
   
   const [adminCommission, setAdminCommission] = useState(0);
   const [agencyCommission, setAgencyCommission] = useState(0);
+  const [rocketCommission, setRocketCommission] = useState(0);
   const [hostBasicShare, setHostBasicShare] = useState(0);
   const [hostMinValidDays, setHostMinValidDays] = useState(0);
   const [exchangeRate, setExchangeRate] = useState(0);
@@ -20,6 +21,7 @@ export default function CommissionManager() {
         const data = snapshot.data();
         setAdminCommission(data.adminCommission ?? 0);
         setAgencyCommission(data.agencyCommission ?? 0);
+        setRocketCommission(data.rocketCommission ?? 0);
         setHostBasicShare(data.hostBasicShare ?? 0);
         setHostMinValidDays(data.hostMinValidDays ?? 0);
         setExchangeRate(Number(data.exchangerate ?? 0));
@@ -37,6 +39,7 @@ export default function CommissionManager() {
       await setDoc(doc(db, "appSettings", "Commission_config"), {
         adminCommission: Number(adminCommission),
         agencyCommission: Number(agencyCommission),
+        rocketCommission: Number(rocketCommission),
         hostBasicShare: Number(hostBasicShare),
         hostMinValidDays: Number(hostMinValidDays),
         exchangerate: String(exchangeRate),
@@ -103,6 +106,23 @@ export default function CommissionManager() {
                 className="w-full p-4 rounded-2xl border dark:border-gray-800 bg-gray-50 dark:bg-transparent dark:text-white outline-none focus:ring-2 ring-purple-500/20 font-bold transition-all"
                 value={agencyCommission}
                 onChange={(e) => setAgencyCommission(Number(e.target.value))}
+              />
+              <Percent className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-black text-gray-500 uppercase tracking-wider ml-1">
+              Rocket Commission (%)
+            </label>
+            <div className="relative mt-2">
+              <input
+                type="number"
+                min="0"
+                max="100"
+                className="w-full p-4 rounded-2xl border dark:border-gray-800 bg-gray-50 dark:bg-transparent dark:text-white outline-none focus:ring-2 ring-purple-500/20 font-bold transition-all"
+                value={rocketCommission}
+                onChange={(e) => setRocketCommission(Number(e.target.value))}
               />
               <Percent className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
             </div>
