@@ -1,17 +1,17 @@
 import { useState, useEffect } from "react";
 import { db } from "../../lib/firebase";
-import { doc, onSnapshot, setDoc, serverTimestamp } from "firebase/firestore";
+import { doc, onSnapshot, setDoc, deleteField, serverTimestamp } from "firebase/firestore";
 import { Loader2, Percent, Save, ArrowLeftRight } from "lucide-react";
 import toast from "react-hot-toast";
 
 export default function CommissionManager() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  
-  const [adminCommission, setAdminCommission] = useState(0);
-  const [agencyCommission, setAgencyCommission] = useState(0);
-  const [rocketCommission, setRocketCommission] = useState(0);
-  const [hostBasicShare, setHostBasicShare] = useState(0);
+
+  const [adminCommission, setAdminCommission] = useState(2);
+  const [agencyCommission, setAgencyCommission] = useState(10);
+  const [rocketCommission, setRocketCommission] = useState(2);
+  const [hostBasicShare, setHostBasicShare] = useState(88);
   const [hostMinValidDays, setHostMinValidDays] = useState(0);
   const [exchangeRate, setExchangeRate] = useState(0);
 
@@ -19,10 +19,12 @@ export default function CommissionManager() {
     const unsubscribe = onSnapshot(doc(db, "appSettings", "Commission_config"), (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data();
-        setAdminCommission(data.adminCommission ?? 0);
-        setAgencyCommission(data.agencyCommission ?? 0);
+        const adminVal = data.adminCommission ?? 2;
+        const agencyVal = data.agencyCommission ?? 10;
+        setAdminCommission(adminVal);
+        setAgencyCommission(agencyVal);
         setRocketCommission(data.rocketCommission ?? 0);
-        setHostBasicShare(data.hostBasicShare ?? 0);
+        setHostBasicShare(data.hostBasicShare ?? Math.max(0, 100 - adminVal - agencyVal));
         setHostMinValidDays(data.hostMinValidDays ?? 0);
         setExchangeRate(Number(data.exchangerate ?? 0));
       }
@@ -32,17 +34,24 @@ export default function CommissionManager() {
   }, []);
 
   const handleSave = async () => {
+    if (Number(adminCommission) + Number(agencyCommission) > 100) {
+      toast.error("Admin Commission + Agency Commission cannot exceed 100%");
+      return;
+    }
     setIsSaving(true);
     const tid = toast.loading("Saving Commission Settings...");
 
     try {
+      const computedHostShare = Math.max(0, 100 - Number(adminCommission) - Number(agencyCommission));
       await setDoc(doc(db, "appSettings", "Commission_config"), {
         adminCommission: Number(adminCommission),
         agencyCommission: Number(agencyCommission),
         rocketCommission: Number(rocketCommission),
-        hostBasicShare: Number(hostBasicShare),
+        hostBasicShare: Number(hostBasicShare || computedHostShare),
         hostMinValidDays: Number(hostMinValidDays),
         exchangerate: String(exchangeRate),
+        nonHostCommission: deleteField(),
+        nonHostHeldCommission: deleteField(),
         updatedAt: serverTimestamp(),
       }, { merge: true });
 
@@ -88,10 +97,17 @@ export default function CommissionManager() {
                 max="100"
                 className="w-full p-4 rounded-2xl border dark:border-gray-800 bg-gray-50 dark:bg-transparent dark:text-white outline-none focus:ring-2 ring-purple-500/20 font-bold transition-all"
                 value={adminCommission}
-                onChange={(e) => setAdminCommission(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                  setAdminCommission(val);
+                  setHostBasicShare(Math.max(0, 100 - val - Number(agencyCommission)));
+                }}
               />
               <Percent className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
             </div>
+            <p className="text-[10px] text-gray-400 mt-1 ml-1">
+              No-agency users: Admin cuts {adminCommission}%, user gets {Math.max(0, 100 - Number(adminCommission))}%
+            </p>
           </div>
 
           <div>
@@ -105,10 +121,17 @@ export default function CommissionManager() {
                 max="100"
                 className="w-full p-4 rounded-2xl border dark:border-gray-800 bg-gray-50 dark:bg-transparent dark:text-white outline-none focus:ring-2 ring-purple-500/20 font-bold transition-all"
                 value={agencyCommission}
-                onChange={(e) => setAgencyCommission(Number(e.target.value))}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(100, Number(e.target.value)));
+                  setAgencyCommission(val);
+                  setHostBasicShare(Math.max(0, 100 - Number(adminCommission) - val));
+                }}
               />
               <Percent className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
             </div>
+            <p className="text-[10px] text-gray-400 mt-1 ml-1">
+              Agency host: Host {hostBasicShare}% · Agency {agencyCommission}% · Admin {adminCommission}%
+            </p>
           </div>
 
           <div>
@@ -139,7 +162,7 @@ export default function CommissionManager() {
                 max="100"
                 className="w-full p-4 rounded-2xl border dark:border-gray-800 bg-gray-50 dark:bg-transparent dark:text-white outline-none focus:ring-2 ring-purple-500/20 font-bold transition-all"
                 value={hostBasicShare}
-                onChange={(e) => setHostBasicShare(Number(e.target.value))}
+                onChange={(e) => setHostBasicShare(Math.max(0, Math.min(100, Number(e.target.value))))}
               />
               <Percent className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400" size={16} />
             </div>
