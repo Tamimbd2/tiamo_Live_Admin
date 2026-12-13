@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   UserCog,
   Award,
+  Rocket,
 } from "lucide-react";
 
 import { useSidebar } from "../context/SidebarContext";
@@ -367,6 +368,12 @@ const navItems: NavItem[] = [
         name: "Commission Setting",
         path: "/commission-setting",
         icon: <Percent size={18} />,
+        allowedRoles: [ROLES.MOTHER],
+      },
+      {
+        name: "App Update Control",
+        path: "/app-update",
+        icon: <Rocket size={18} />,
         allowedRoles: [ROLES.MOTHER],
       },
       {

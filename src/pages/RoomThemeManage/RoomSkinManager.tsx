@@ -9,8 +9,10 @@ import {
   query,
   Timestamp,
   where,
+  setDoc,
+  serverTimestamp,
 } from "firebase/firestore";
-import { Plus, Loader2, Palette, ShoppingBag } from "lucide-react";
+import { Plus, Loader2, Palette, ShoppingBag, ImagePlus, Save } from "lucide-react";
 import toast from "react-hot-toast";
 import ThemeCard from "./SkinCard";
 import ThemeModal from "./SkinModal";
@@ -33,6 +35,13 @@ export default function RoomSkinManager() {
   const [editingTheme, setEditingTheme] = useState<RoomTheme | null>(null);
   const [tierFilter, setTierFilter] = useState("All");
 
+  // Custom Room Theme (Gallery Upload) dynamic pricing (7, 14, 30 days)
+  const [customEnabled, setCustomEnabled] = useState(true);
+  const [price7Days, setPrice7Days] = useState<string>("5000");
+  const [price14Days, setPrice14Days] = useState<string>("9000");
+  const [price30Days, setPrice30Days] = useState<string>("15000");
+  const [savingCustomPricing, setSavingCustomPricing] = useState(false);
+
   useEffect(() => {
     const q = query(collection(db, "store"), where("category", "==", "RoomSkin"));
     const unsubscribe = onSnapshot(q, (snap) => {
@@ -47,6 +56,52 @@ export default function RoomSkinManager() {
     });
     return () => unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const unsubConfig = onSnapshot(doc(db, "appSettings", "custom_room_theme"), (snap) => {
+      if (snap.exists()) {
+        const data = snap.data();
+        setCustomEnabled(data.enabled !== false);
+        setPrice7Days(String(data.price7Days ?? 0));
+        setPrice14Days(String(data.price14Days ?? 0));
+        setPrice30Days(String(data.price30Days ?? 0));
+      }
+    });
+    return () => unsubConfig();
+  }, []);
+
+  const handleSaveCustomPricing = async () => {
+    const p7 = Math.max(0, Math.floor(Number(price7Days) || 0));
+    const p14 = Math.max(0, Math.floor(Number(price14Days) || 0));
+    const p30 = Math.max(0, Math.floor(Number(price30Days) || 0));
+
+    if (customEnabled && p7 === 0 && p14 === 0 && p30 === 0) {
+      toast.error("Set at least one positive coin price for 7, 14, or 30 days");
+      return;
+    }
+
+    setSavingCustomPricing(true);
+    const tid = toast.loading("Saving custom theme pricing...");
+    try {
+      await setDoc(
+        doc(db, "appSettings", "custom_room_theme"),
+        {
+          enabled: customEnabled,
+          price7Days: p7,
+          price14Days: p14,
+          price30Days: p30,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+      toast.success("Custom Room Theme pricing saved!", { id: tid });
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to save pricing", { id: tid });
+    } finally {
+      setSavingCustomPricing(false);
+    }
+  };
 
   const filtered = themes.filter((i) =>
     tierFilter === "All" || i.tier === tierFilter
@@ -135,6 +190,93 @@ export default function RoomSkinManager() {
         <div className="bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-2xl p-4">
           <p className="text-xs font-bold text-yellow-500 uppercase tracking-wider">Premium</p>
           <p className="text-3xl font-bold dark:text-white mt-1">{premiumCount}</p>
+        </div>
+      </div>
+
+      {/* Custom Gallery Theme Pass Settings (7 / 14 / 30 Days) */}
+      <div className="bg-white dark:bg-gray-900 border dark:border-gray-800 rounded-2xl p-5 mb-8 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-pink-500/10 text-pink-500">
+              <ImagePlus size={22} />
+            </div>
+            <div>
+              <h2 className="text-base font-bold dark:text-white text-black">
+                Custom Room Theme (Gallery Upload)
+              </h2>
+              <p className="text-xs text-gray-500">
+                Set coin prices for 7, 14 &amp; 30 days so users can unlock and upload any photo from their phone gallery as room theme. Set 0 to hide a duration.
+              </p>
+            </div>
+          </div>
+          <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={customEnabled}
+              onChange={(e) => setCustomEnabled(e.target.checked)}
+              className="w-4 h-4 accent-pink-600 rounded cursor-pointer"
+            />
+            <span className="text-sm font-semibold dark:text-white text-gray-800">
+              {customEnabled ? "Enabled" : "Disabled"}
+            </span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+              7 Days (Coins)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={price7Days}
+              onChange={(e) => setPrice7Days(e.target.value)}
+              placeholder="e.g. 5000"
+              className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-800 bg-gray-50 dark:bg-black/40 dark:text-white font-bold text-sm outline-none focus:ring-2 ring-pink-500/30"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+              14 Days (Coins)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={price14Days}
+              onChange={(e) => setPrice14Days(e.target.value)}
+              placeholder="e.g. 9000"
+              className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-800 bg-gray-50 dark:bg-black/40 dark:text-white font-bold text-sm outline-none focus:ring-2 ring-pink-500/30"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1.5">
+              30 Days (Coins)
+            </label>
+            <input
+              type="number"
+              min="0"
+              value={price30Days}
+              onChange={(e) => setPrice30Days(e.target.value)}
+              placeholder="e.g. 15000"
+              className="w-full px-4 py-2.5 rounded-xl border dark:border-gray-800 bg-gray-50 dark:bg-black/40 dark:text-white font-bold text-sm outline-none focus:ring-2 ring-pink-500/30"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end">
+          <button
+            onClick={handleSaveCustomPricing}
+            disabled={savingCustomPricing}
+            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-pink-600 hover:bg-pink-700 disabled:opacity-60 text-white font-bold text-sm transition-all active:scale-95 shadow-sm"
+          >
+            {savingCustomPricing ? (
+              <Loader2 className="animate-spin" size={16} />
+            ) : (
+              <Save size={16} />
+            )}
+            <span>Save Custom Pricing</span>
+          </button>
         </div>
       </div>
 
