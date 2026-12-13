@@ -49,6 +49,7 @@ import EmailBlockedManager from "./pages/EmailBlocked/EmailBlockedManager";
 import InboxManager from "./pages/Inbox/InboxManager";
 import SocialPostManager from "./pages/SocialPost/SocialPostManager";
 import AccountManage from "./pages/AccountManage/AccountManage";
+import AppUpdateManager from "./pages/AppUpdate/AppUpdateManager";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -337,6 +338,12 @@ export default function App() {
               <Route path="/commission-setting" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
                   <CommissionManager />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/app-update" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <AppUpdateManager />
                 </ProtectedRoute>
               } />
 
