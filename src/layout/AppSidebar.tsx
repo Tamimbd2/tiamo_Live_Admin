@@ -22,6 +22,10 @@ import {
   UserCog,
   Award,
   Rocket,
+  BarChart3,
+  Gamepad2,
+  ListOrdered,
+  Server,
 } from "lucide-react";
 
 import { useSidebar } from "../context/SidebarContext";
@@ -54,6 +58,12 @@ const navItems: NavItem[] = [
       ROLES.AGENCY,
       ROLES.RESELLER,
     ],
+  },
+  {
+    name: "Coin Report",
+    icon: <BarChart3 size={22} />,
+    path: "/coin-report",
+    allowedRoles: [ROLES.MOTHER],
   },
   {
     name: "Inbox",
@@ -257,6 +267,31 @@ const navItems: NavItem[] = [
         path: "/email-blocked",
         icon: <ShieldAlert size={18} />,
         allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
+      },
+    ],
+  },
+  {
+    name: "Games",
+    icon: <Gamepad2 size={22} />,
+    allowedRoles: [ROLES.MOTHER],
+    subItems: [
+      {
+        name: "Game List",
+        path: "/games",
+        icon: <Gamepad2 size={18} />,
+        allowedRoles: [ROLES.MOTHER],
+      },
+      {
+        name: "Game Orders",
+        path: "/game-orders",
+        icon: <ListOrdered size={18} />,
+        allowedRoles: [ROLES.MOTHER],
+      },
+      {
+        name: "Provider Settings",
+        path: "/game-provider",
+        icon: <Server size={18} />,
+        allowedRoles: [ROLES.MOTHER],
       },
     ],
   },

@@ -50,6 +50,10 @@ import InboxManager from "./pages/Inbox/InboxManager";
 import SocialPostManager from "./pages/SocialPost/SocialPostManager";
 import AccountManage from "./pages/AccountManage/AccountManage";
 import AppUpdateManager from "./pages/AppUpdate/AppUpdateManager";
+import GameManager from "./pages/Games/GameManager";
+import GameOrders from "./pages/Games/GameOrders";
+import GameProviderConfig from "./pages/Games/GameProviderConfig";
+import CoinReport from "./pages/Reports/CoinReport";
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -70,6 +74,30 @@ export default function App() {
           <>
             <Route element={<AppLayout />}>
               <Route index path="/" element={<Home />} />
+
+              <Route path="/coin-report" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <CoinReport />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/games" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <GameManager />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/game-orders" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <GameOrders />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/game-provider" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <GameProviderConfig />
+                </ProtectedRoute>
+              } />
 
               <Route path="/admin-management" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>

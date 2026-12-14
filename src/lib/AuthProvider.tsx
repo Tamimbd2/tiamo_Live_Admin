@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { onAuthStateChanged, signOut, User } from "firebase/auth";
-import { doc, getDoc, setDoc, updateDoc, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, updateDoc, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "./firebase";
+import toast from "react-hot-toast";
 
 interface AuthContextType {
   user: User | null;
@@ -21,55 +22,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setLoading(true);
       if (currentUser) {
-        setUser(currentUser);
         const adminRef = doc(db, "admins", currentUser.uid);
-        const adminDoc = await getDoc(adminRef);
-        
-        if (adminDoc.exists()) {
-          setRole(adminDoc.data().role);
-          
-          // Update lastLoginAt if it was more than 1 minute ago to avoid document write spam
-          const data = adminDoc.data();
-          let shouldUpdate = true;
-          if (data.lastLoginAt) {
-            const lastLoginDate = typeof data.lastLoginAt.toDate === "function"
-              ? data.lastLoginAt.toDate()
-              : new Date(data.lastLoginAt);
-            
-            if (Date.now() - lastLoginDate.getTime() < 60000) {
-              shouldUpdate = false;
+        try {
+          const adminDoc = await getDoc(adminRef);
+
+          if (adminDoc.exists() && adminDoc.data().isActive !== false) {
+            const data = adminDoc.data();
+            setUser(currentUser);
+            setRole(data.role);
+
+            // Update lastLoginAt if it was more than 1 minute ago to avoid document write spam
+            let shouldUpdate = true;
+            if (data.lastLoginAt) {
+              const lastLoginDate = typeof data.lastLoginAt.toDate === "function"
+                ? data.lastLoginAt.toDate()
+                : new Date(data.lastLoginAt);
+
+              if (Date.now() - lastLoginDate.getTime() < 60000) {
+                shouldUpdate = false;
+              }
             }
-          }
-          
-          if (shouldUpdate) {
-            try {
-              await updateDoc(adminRef, {
-                lastLoginAt: serverTimestamp()
-              });
-            } catch (err) {
-              console.error("Error updating lastLoginAt:", err);
+
+            if (shouldUpdate) {
+              try {
+                await updateDoc(adminRef, {
+                  lastLoginAt: serverTimestamp()
+                });
+              } catch (err) {
+                console.error("Error updating lastLoginAt:", err);
+              }
             }
-          }
-        } else {
-          // Document does not exist, create it with requested fields
-          try {
-            const name = currentUser.email ? currentUser.email.split("@")[0] : "admin";
-            await setDoc(adminRef, {
-              uid: currentUser.uid,
-              name: name,
-              email: currentUser.email || "",
-              phone: "",
-              role: "mother_panel",
-              isActive: true,
-              createdBy: "auto",
-              createdAt: serverTimestamp(),
-              lastLoginAt: serverTimestamp()
-            });
-            setRole("mother_panel");
-          } catch (err) {
-            console.error("Error auto-creating admin doc:", err);
+          } else {
+            // Never create an admin here: app users share this Firebase project,
+            // so anyone with an app account can sign in. New admins are added
+            // from Admin Management. Deactivated admins are refused too.
+            setUser(null);
             setRole(null);
+            toast.error("Access denied: this account is not an active admin.");
+            await signOut(auth);
           }
+        } catch (err) {
+          console.error("Error checking admin access:", err);
+          setUser(null);
+          setRole(null);
+          toast.error("Could not check admin access. Please sign in again.");
+          await signOut(auth).catch(() => {});
         }
       } else {
         setUser(null);
