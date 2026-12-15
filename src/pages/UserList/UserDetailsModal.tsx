@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router";
+import { isCoinLocked, isHostUser, coinLockFields } from "../../utils/coinLock";
 
 interface UserDetailsModalProps {
   user: User;
@@ -46,6 +47,7 @@ export default function UserDetailsModal({
   );
   const [email, setEmail] = useState(user.email || "");
   const [isActive, setIsActive] = useState<boolean>(user.isActive ?? true);
+  const [isIdLocked, setIsIdLocked] = useState<boolean>(isCoinLocked(user));
   const [isCoinBlocked, setIsCoinBlocked] = useState<boolean>(
     Boolean(user.isCoinBlocked || user.coinBlocked)
   );
@@ -130,6 +132,7 @@ export default function UserDetailsModal({
         name: trimmedName,
         email: trimmedEmail,
         isActive: isActive,
+        ...coinLockFields(isIdLocked),
         isCoinBlocked: Boolean(isCoinBlocked),
         coinBlocked: Boolean(isCoinBlocked),
         photoUrl: finalPhotoUrl,
@@ -147,6 +150,7 @@ export default function UserDetailsModal({
         name: trimmedName,
         email: trimmedEmail,
         isActive: isActive,
+        ...coinLockFields(isIdLocked),
         isCoinBlocked: Boolean(isCoinBlocked),
         coinBlocked: Boolean(isCoinBlocked),
         photoUrl: finalPhotoUrl,
@@ -280,6 +284,8 @@ export default function UserDetailsModal({
                   {isActive ? "Active" : "Inactive"}
                 </Badge>
 
+                {isIdLocked && <Badge color="error">ID Locked</Badge>}
+
                 <span className="px-2.5 py-0.5 rounded-lg bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 border border-purple-200 dark:border-purple-800 text-xs font-semibold capitalize">
                   {userRole}
                 </span>
@@ -335,7 +341,7 @@ export default function UserDetailsModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
                   Email Address
@@ -381,6 +387,29 @@ export default function UserDetailsModal({
                   <option value="active">Active (Can Use Coins)</option>
                   <option value="blocked">🚫 Blocked / Frozen</option>
                 </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                  ID Lock (gifts &amp; coin sending)
+                </label>
+                <select
+                  value={isIdLocked ? "locked" : "unlocked"}
+                  onChange={(e) => setIsIdLocked(e.target.value === "locked")}
+                  className={`w-full px-4 py-3 rounded-2xl border bg-gray-50/50 dark:bg-gray-800/50 font-bold text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-all cursor-pointer ${
+                    isIdLocked
+                      ? "border-red-400 text-red-600 dark:text-red-400 focus:ring-red-500"
+                      : "border-gray-300 dark:border-gray-700 text-emerald-600 dark:text-emerald-400 focus:ring-blue-500"
+                  }`}
+                >
+                  <option value="unlocked">Unlocked (Can Send Gifts)</option>
+                  <option value="locked">Locked (Cannot Send Gifts)</option>
+                </select>
+                {isHostUser(user) && (
+                  <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                    Hosts are locked when approved. Only admin can unlock.
+                  </p>
+                )}
               </div>
             </div>
           </div>

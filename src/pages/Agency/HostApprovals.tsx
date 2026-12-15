@@ -467,7 +467,10 @@ export default function HostApprovals() {
         const updates: any = {
           role: "host",
           agencyId: agencyIdStr,
+          // a new host's coins are locked; only admin unlocks
           islock: true,
+          isLock: true,
+          isLocked: true,
         };
         
         if ("isHost" in userData) updates.isHost = true;

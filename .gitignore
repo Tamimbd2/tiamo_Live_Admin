@@ -13,7 +13,6 @@ dist-ssr
 *.local
 
 # Editor directories and files
-.vscode/*
 !.vscode/extensions.json
 .idea
 .DS_Store
@@ -23,9 +22,7 @@ dist-ssr
 *.sln
 *.sw?
 
-.env
-.env.local
-.env.*
 !.env.example
 
 .vercel
+config.bat

@@ -1,5 +1,6 @@
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "../../components/ui/table";
 import Badge from "../../components/ui/badge/Badge";
+import { isCoinLocked } from "../../utils/coinLock";
 import { Trash2, Edit, Coins } from "lucide-react";
 
 export interface User {
@@ -165,6 +166,11 @@ export default function UserTable({
                   <Badge color={user.isActive ? "success" : "warning"}>
                     {user.isActive ? "Active" : "Inactive"}
                   </Badge>
+                  {isCoinLocked(user) && (
+                    <span className="ml-1">
+                      <Badge color="error">Locked</Badge>
+                    </span>
+                  )}
                   {Boolean(user.isCoinBlocked || user.coinBlocked) && (
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300">
                       Coins Blocked
