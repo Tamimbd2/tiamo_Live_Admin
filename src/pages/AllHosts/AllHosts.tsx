@@ -16,6 +16,7 @@ import {
 import { db } from "../../lib/firebase";
 import { X, Gem, ArrowDownUp, Lock, Unlock, Loader2 } from "lucide-react";
 import { toast } from "react-hot-toast";
+import { isCoinLocked, coinLockFields } from "../../utils/coinLock";
 
 interface Host {
   id: string;
@@ -28,6 +29,11 @@ interface Host {
   totalReceived?: number;
   balance?: number;
   islock?: boolean;
+  isLock?: boolean;
+  isLocked?: boolean;
+  isHost?: boolean;
+  ishost?: boolean;
+  role?: string;
   agencyId?: string | number;
   agencyCode?: string | number;
 }
@@ -228,12 +234,10 @@ export default function AllHosts() {
   const toggleSingleLock = async (hostId: string, currentLockStatus: boolean) => {
     const newStatus = !currentLockStatus;
     try {
-      await updateDoc(doc(db, "users", hostId), {
-        islock: newStatus,
-      });
+      await updateDoc(doc(db, "users", hostId), coinLockFields(newStatus));
       setHosts((prev) =>
         prev.map((h) =>
-          h.id === hostId ? { ...h, islock: newStatus } : h
+          h.id === hostId ? { ...h, ...coinLockFields(newStatus) } : h
         )
       );
       toast.success(`Host ${newStatus ? "locked" : "unlocked"} successfully`);
@@ -264,9 +268,7 @@ export default function AllHosts() {
         const chunk = ids.slice(i, i + chunkSize);
         const batch = writeBatch(db);
         chunk.forEach((id) => {
-          batch.update(doc(db, "users", id), {
-            islock: lockStatus,
-          });
+          batch.update(doc(db, "users", id), coinLockFields(lockStatus));
         });
         await batch.commit();
       }
@@ -274,7 +276,7 @@ export default function AllHosts() {
       setHosts((prev) =>
         prev.map((h) =>
           selectedIds.has(h.id)
-            ? { ...h, islock: lockStatus }
+            ? { ...h, ...coinLockFields(lockStatus) }
             : h
         )
       );
@@ -292,7 +294,7 @@ export default function AllHosts() {
     }
   };
 
-  const lockedCount = hosts.filter((h) => h.islock === true).length;
+  const lockedCount = hosts.filter((h) => isCoinLocked(h)).length;
   const activeCount = hosts.length - lockedCount;
 
   const filteredHosts = hosts
@@ -309,7 +311,7 @@ export default function AllHosts() {
         if (!matches) return false;
       }
 
-      const isLocked = Boolean(host.islock === true);
+      const isLocked = isCoinLocked(host);
       if (filterStatus === "locked") return isLocked;
       if (filterStatus === "active") return !isLocked;
       return true;
@@ -471,7 +473,7 @@ export default function AllHosts() {
                 const uid = host.displayId || host.id;
                 const name = host.fullName || host.name || host.displayName || "N/A";
                 const isEven = index % 2 === 0;
-                const isLocked = Boolean(host.islock === true);
+                const isLocked = isCoinLocked(host);
                 const isSelected = selectedIds.has(host.id);
 
                 return (
@@ -576,8 +578,8 @@ export default function AllHosts() {
               </span>{" "}
               the <span className="font-bold text-[#1a56db]">{selectedIds.size}</span> marked host(s)?
               {pendingBulkAction === "lock"
-                ? " Their account 'islock' will be set to true."
-                : " Their account 'islock' will be set to false."}
+                ? " They will not be able to send gifts or coins."
+                : " They will be able to send gifts and coins again."}
             </p>
             <div className="flex gap-3">
               <button
