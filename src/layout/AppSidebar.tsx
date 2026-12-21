@@ -424,6 +424,12 @@ const navItems: NavItem[] = [
         allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
       },
       {
+        name: "Push Notification",
+        path: "/push-notification",
+        icon: <Bell size={18} />,
+        allowedRoles: [ROLES.MOTHER],
+      },
+      {
         name: "Banner Management",
         path: "/banner-management",
         icon: <ImageIcon size={18} />,

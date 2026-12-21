@@ -43,6 +43,7 @@ import CoinSupplier from "./pages/CoinSupplier/CoinSupplier";
 import WithdrawManager from "./pages/WithdrawManage/WithdrawManager";
 import NoticeManager from "./pages/Notice/NoticeManager";
 import NotificationNoticeManager from "./pages/Notice/NotificationNoticeManager";
+import PushNotificationManager from "./pages/Notice/PushNotificationManager";
 import CommissionManager from "./pages/Commission/CommissionManager";
 import DeviceBannedManager from "./pages/DeviceBanned/DeviceBannedManager";
 import EmailBlockedManager from "./pages/EmailBlocked/EmailBlockedManager";
@@ -360,6 +361,12 @@ export default function App() {
               <Route path="/notification-notice" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN]}>
                   <NotificationNoticeManager />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/push-notification" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <PushNotificationManager />
                 </ProtectedRoute>
               } />
 
