@@ -472,6 +472,8 @@ export default function HostApprovals() {
           isLock: true,
           isLocked: true,
         };
+        // Video or audio host: the type chosen when applying.
+        if (app.liveType) updates.hostType = String(app.liveType);
         
         if ("isHost" in userData) updates.isHost = true;
         if ("ishost" in userData) updates.ishost = true;

@@ -269,7 +269,8 @@ export default function AgencyData() {
             let dailyValidMins = 0;
             
             sessions.forEach((s: any) => {
-              const typeStr = String(s.type || s.liveType || s.sessionType || s.mode || "").toLowerCase();
+              // The app saves the type as roomType ('video' / 'audio').
+              const typeStr = String(s.roomType || s.type || s.liveType || s.sessionType || s.mode || "").toLowerCase();
               const isVideo = typeStr === 'video' || s.isVideo === true || s.isVideo === 'true';
               const isAudio = typeStr === 'audio' || s.isAudio === true || s.isAudio === 'true' || (!isVideo); 
               
@@ -281,7 +282,9 @@ export default function AgencyData() {
                 duration = Math.round((end - start) / 60000);
               }
               
-              if (duration > 0) {
+              // Lives shorter than 20 minutes are not counted.
+              const seconds = typeof s.durationSeconds === "number" ? s.durationSeconds : duration * 60;
+              if (seconds >= 20 * 60) {
                 if (isAudio) totalAudioMins += duration;
                 else totalVideoMins += duration;
                 

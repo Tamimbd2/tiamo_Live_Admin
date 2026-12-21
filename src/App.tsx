@@ -24,6 +24,7 @@ import AgencyApplications from "./pages/Agency/AgencyApplications";
 import HostApprovals from "./pages/Agency/HostApprovals";
 import ResellerCoinManager from "./pages/Agency/ResellerCoinManager";
 import AgencyData from "./pages/Agency/AgencyData";
+import HostLiveTime from "./pages/Agency/HostLiveTime";
 import ThemeManager from "./pages/ThemeManager/ThemeManager";
 import RoomSkinManager from "./pages/RoomThemeManage/RoomSkinManager";
 import AboutUsManager from "./pages/AboutUs/AboutUsManager";
@@ -307,6 +308,12 @@ export default function App() {
               <Route path="/agency/:id" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN, ROLES.AGENCY]}>
                   <AgencyDetails />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/host-live-time" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN]}>
+                  <HostLiveTime />
                 </ProtectedRoute>
               } />
 

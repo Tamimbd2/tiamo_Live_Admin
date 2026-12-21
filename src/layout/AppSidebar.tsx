@@ -319,6 +319,12 @@ const navItems: NavItem[] = [
         allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
       },
       {
+        name: "Host Live Time",
+        path: "/host-live-time",
+        icon: <BarChart3 size={18} />,
+        allowedRoles: [ROLES.MOTHER, ROLES.SUPER_ADMIN, ROLES.ADMIN],
+      },
+      {
         name: "Host Approvals",
         path: "/host-approvals",
         icon: <Users size={18} />,
