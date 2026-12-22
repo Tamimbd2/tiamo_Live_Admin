@@ -25,6 +25,7 @@ import {
   MessageCircle,
   Code2,
   Check,
+  EyeOff,
 } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -75,6 +76,7 @@ interface UserItem {
   officialTitle?: string;
   officialWhatsapp?: string;
   officialTitleAssignedAt?: unknown;
+  hideRoleTitle?: boolean;
   [key: string]: unknown;
 }
 
@@ -192,6 +194,7 @@ export default function OfficialTitleManager() {
   const [editTitleChoice, setEditTitleChoice] = useState<TitleSelection>("admin");
   const [editWhatsappOn, setEditWhatsappOn] = useState(false);
   const [editWhatsapp, setEditWhatsapp] = useState("");
+  const [editTitleShown, setEditTitleShown] = useState(true);
   const [isEditSaving, setIsEditSaving] = useState(false);
 
   // Remove confirmation
@@ -282,13 +285,15 @@ export default function OfficialTitleManager() {
     }
     setEditWhatsappOn(!!u.officialWhatsapp);
     setEditWhatsapp(u.officialWhatsapp ? String(u.officialWhatsapp) : "");
+    setEditTitleShown(u.hideRoleTitle !== true);
   };
 
   const saveUserTitleAndWhatsapp = async (
     target: UserItem,
     choice: TitleSelection,
     waOn: boolean,
-    waRaw: string
+    waRaw: string,
+    titleShown?: boolean
   ) => {
     const number = cleanNumber(waRaw);
     if (waOn && number.length < 8) {
@@ -296,10 +301,14 @@ export default function OfficialTitleManager() {
       return false;
     }
 
-    const payload: Record<string, FieldValue | string | undefined> = {
+    const payload: Record<string, FieldValue | string | boolean | undefined> = {
       officialWhatsapp: waOn ? number : deleteField(),
       updatedAt: serverTimestamp(),
     };
+    // App 3.8+ hides this user's special title while hideRoleTitle is true.
+    if (titleShown !== undefined) {
+      payload.hideRoleTitle = titleShown ? deleteField() : true;
+    }
 
     if (choice === "keep_coded") {
       // Keep app-coded badge; clear officialTitle override if any
@@ -347,7 +356,8 @@ export default function OfficialTitleManager() {
         editingUser,
         editTitleChoice,
         editWhatsappOn,
-        editWhatsapp
+        editWhatsapp,
+        editTitleShown
       );
       if (ok) {
         toast.success(`Updated ${nameOf(editingUser)}`, { id: tid });
@@ -704,7 +714,14 @@ export default function OfficialTitleManager() {
                         </span>
                       </td>
                       <td className="py-4 px-6">
-                        <UserTitleBadge u={u} />
+                        <div className={`flex flex-col gap-1 ${u.hideRoleTitle === true ? "opacity-50" : ""}`}>
+                          <UserTitleBadge u={u} />
+                        </div>
+                        {u.hideRoleTitle === true && (
+                          <span className="mt-1 inline-flex items-center gap-1 text-[10px] font-black uppercase text-gray-500">
+                            <EyeOff size={11} /> Hidden in app
+                          </span>
+                        )}
                       </td>
                       <td className="py-4 px-6">
                         {coded && !hasAdminTitle ? (
@@ -838,6 +855,37 @@ export default function OfficialTitleManager() {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl border border-gray-200 dark:border-gray-800">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="p-2 rounded-xl bg-violet-500/10 text-violet-600">
+                      <EyeOff size={18} />
+                    </span>
+                    <div>
+                      <p className="text-sm font-black dark:text-white">Show Title in App</p>
+                      <p className="text-[11px] text-gray-500">
+                        Off: nobody sees this user's special title in the app (app 3.8 or newer).
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editTitleShown}
+                    onClick={() => setEditTitleShown((v) => !v)}
+                    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 ${
+                      editTitleShown ? "bg-violet-500" : "bg-gray-300 dark:bg-gray-700"
+                    }`}
+                  >
+                    <span
+                      className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        editTitleShown ? "translate-x-5" : ""
+                      }`}
+                    />
+                  </button>
                 </div>
               </div>
 
