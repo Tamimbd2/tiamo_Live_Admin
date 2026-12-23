@@ -1,12 +1,16 @@
 import { useState, useEffect, useMemo } from "react";
-import { useParams } from "react-router";
-import { ref, onValue, Unsubscribe, remove } from "firebase/database";
+import { useParams, useNavigate } from "react-router";
+import { ref, onValue, Unsubscribe } from "firebase/database";
 import { rtdb } from "../../lib/firebase";
-import { Search, ShieldAlert, PowerOff, Pin, PinOff } from "lucide-react";
+import { Search, ShieldAlert, PowerOff, Pin, PinOff, Radio } from "lucide-react";
 import ModeratorTable from "./ModeratorTable";
 import toast from "react-hot-toast";
-import { useNavigate } from "react-router";
-import { toggleLivePin } from "./livePin";
+import {
+  closeLiveWithNote,
+  toggleLivePin,
+  toggleOfficialLive,
+} from "./livePin";
+import { CloseLiveModal } from "./CloseLiveModal";
 
 interface ParticipantData {
   isOnline?: boolean;
@@ -26,8 +30,11 @@ export default function LiveModerator() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [ending, setEnding] = useState(false);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [pinning, setPinning] = useState(false);
+  const [isOfficial, setIsOfficial] = useState(false);
+  const [togglingOfficial, setTogglingOfficial] = useState(false);
   const isAudio = mode === "audio";
   const navigate = useNavigate();
 
@@ -48,8 +55,12 @@ export default function LiveModerator() {
     });
     const streamPath = isAudio ? `rooms/${roomId}` : `live_streams/${roomId}`;
     const unsubStream: Unsubscribe = onValue(ref(rtdb, streamPath), (snap) => {
-      const streamData = snap.val() as { isPinned?: boolean } | null;
+      const streamData = snap.val() as {
+        isPinned?: boolean;
+        isOfficialLive?: boolean;
+      } | null;
       setIsPinned(streamData?.isPinned === true);
+      setIsOfficial(streamData?.isOfficialLive === true);
     });
     return () => {
       unsub();
@@ -70,33 +81,34 @@ export default function LiveModerator() {
     }
   };
 
+  const handleToggleOfficial = async () => {
+    if (!roomId || !mode || togglingOfficial) return;
+    setTogglingOfficial(true);
+    try {
+      await toggleOfficialLive(mode, roomId, isOfficial);
+    } catch (error) {
+      console.error("Error toggling official live:", error);
+      toast.error("Failed to update Official Live status");
+    } finally {
+      setTogglingOfficial(false);
+    }
+  };
+
   const filtered = useMemo(
     () => users.filter((u) => u.id.toLowerCase().includes(query.toLowerCase())),
     [users, query]
   );
 
-  const handleEndStream = async () => {
-    if (!roomId) return;
-    
-    if (!window.confirm("Are you sure you want to completely remove and end this live stream?")) {
-      return;
-    }
-
+  const handleConfirmClose = async (note: string) => {
+    if (!roomId || !mode || ending) return;
     setEnding(true);
     try {
-      const streamPath = isAudio ? `rooms/${roomId}` : `live_streams/${roomId}`;
-      const participantsPath = isAudio ? `room_participants/${roomId}` : `live_participants/${roomId}`;
-      
-      await Promise.all([
-        remove(ref(rtdb, streamPath)),
-        remove(ref(rtdb, participantsPath))
-      ]);
-
-      toast.success("Stream ended successfully");
+      await closeLiveWithNote(mode, roomId, note);
+      setCloseModalOpen(false);
       navigate(isAudio ? "/audio-board" : "/video-board");
     } catch (error) {
       console.error("Error ending stream:", error);
-      toast.error("Failed to end stream");
+      toast.error("Failed to close live");
       setEnding(false);
     }
   };
@@ -149,11 +161,23 @@ export default function LiveModerator() {
               }}
             />
           </div>
-          <div className="flex flex-col sm:flex-row gap-3 lg:ml-auto w-full lg:w-auto">
+          <div className="flex flex-wrap gap-3 lg:ml-auto w-full lg:w-auto">
+            <button
+              onClick={handleToggleOfficial}
+              disabled={togglingOfficial}
+              className={`flex items-center gap-2 px-5 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 ${
+                isOfficial
+                  ? "bg-red-600 hover:bg-red-700 text-white"
+                  : "bg-red-100 hover:bg-red-200 text-red-700 dark:bg-red-900/30 dark:text-red-300"
+              }`}
+            >
+              <Radio size={16} />
+              {togglingOfficial ? "..." : isOfficial ? "Official Live ✓" : "Official Live"}
+            </button>
             <button
               onClick={handleTogglePin}
               disabled={pinning}
-              className={`flex items-center gap-2 px-6 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 disabled:cursor-not-allowed ${
+              className={`flex items-center gap-2 px-5 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 disabled:cursor-not-allowed ${
                 isPinned
                   ? "bg-amber-500 hover:bg-amber-600 text-white"
                   : "bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-300"
@@ -163,12 +187,12 @@ export default function LiveModerator() {
               {pinning ? "Updating..." : isPinned ? "Unpin Live" : "Pin to Top"}
             </button>
             <button 
-              onClick={handleEndStream}
+              onClick={() => setCloseModalOpen(true)}
               disabled={ending}
               className="flex items-center gap-2 bg-[#ef4444] hover:bg-red-600 text-white px-6 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <PowerOff size={16} />
-              {ending ? "Ending..." : "End Live"}
+              {ending ? "Closing..." : "Close Live"}
             </button>
           </div>
         </header>
@@ -183,6 +207,15 @@ export default function LiveModerator() {
           itemsPerPage={10}
         />
       </div>
+
+      <CloseLiveModal
+        isOpen={closeModalOpen}
+        title="Close Live Board"
+        subtitle={`Room ${roomId}`}
+        isSubmitting={ending}
+        onClose={() => setCloseModalOpen(false)}
+        onConfirm={handleConfirmClose}
+      />
     </div>
   );
 }
