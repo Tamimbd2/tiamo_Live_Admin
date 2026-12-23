@@ -3,14 +3,19 @@ import { ref, onValue, Unsubscribe } from "firebase/database";
 import { rtdb } from "../../../lib/firebase";
 import { Search, Ghost } from "lucide-react";
 import { VideoLiveCard } from "./VideoLiveCard";
+import { matchesLiveSearch, sortLivesWithPinnedFirst } from "../livePin";
 
 interface LiveStream {
   id: string;
   title?: string;
   status?: string;
   hostId?: string;
+  hostName?: string;
+  hostDisplayId?: string;
   participantCount?: number;
   isActive?: boolean;
+  isPinned?: boolean;
+  pinnedAt?: number;
   [key: string]: unknown;
 }
 
@@ -38,11 +43,11 @@ export default function VideoLiveList() {
     return () => unsubscribe();
   }, []);
 
-  const filteredStreams = streams.filter(
-    (stream) =>
-      stream.isActive === true &&
-      ((stream.title || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-       stream.id.toLowerCase().includes(searchTerm.toLowerCase())),
+  const filteredStreams = sortLivesWithPinnedFirst(
+    streams.filter(
+      (stream) =>
+        stream.isActive === true && matchesLiveSearch(stream, searchTerm),
+    ),
   );
 
   return (
@@ -66,7 +71,7 @@ export default function VideoLiveList() {
             />
             <input
               type="text"
-              placeholder="Search stream ID..."
+              placeholder="Search host name, ID, or stream..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-12 pr-4 py-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl text-xs focus:ring-4 focus:ring-purple-500/5 outline-none transition-all dark:text-white"

@@ -3,13 +3,18 @@ import { ref, onValue, Unsubscribe } from "firebase/database";
 import { rtdb } from "../../../lib/firebase";
 import { Mic, Search } from "lucide-react";
 import { AudioRoomCard } from "./AudioRoomCard";
+import { matchesLiveSearch, sortLivesWithPinnedFirst } from "../livePin";
 
 export interface AudioRoom {
   id: string;
   roomName?: string;
   hostId?: string;
+  hostName?: string;
+  hostDisplayId?: string;
   participantCount?: number;
   isActive?: boolean;
+  isPinned?: boolean;
+  pinnedAt?: number;
   [key: string]: unknown;
 }
 
@@ -37,11 +42,11 @@ export default function AudioRoomList() {
     return () => unsubscribe();
   }, []);
 
-  const filteredRooms = rooms.filter(
-    (room) =>
-      room.isActive === true &&
-      ((room.roomName || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-       room.id.toLowerCase().includes(searchTerm.toLowerCase())),
+  const filteredRooms = sortLivesWithPinnedFirst(
+    rooms.filter(
+      (room) =>
+        room.isActive === true && matchesLiveSearch(room, searchTerm),
+    ),
   );
 
   return (
@@ -65,7 +70,7 @@ export default function AudioRoomList() {
             />
             <input
               type="text"
-              placeholder="Search Room ID..."
+              placeholder="Search host name, ID, or room..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-12 pr-4 py-4 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl text-xs focus:ring-4 focus:ring-emerald-500/5 outline-none transition-all dark:text-white"

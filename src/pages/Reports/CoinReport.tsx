@@ -3,12 +3,15 @@ import { collection, limit, onSnapshot, orderBy, query, Timestamp, where, type Q
 import {
   BarChart3,
   Building2,
+  ChevronLeft,
+  ChevronRight,
   Coins,
   Crown,
   Gamepad2,
   Loader2,
   Mic,
   RefreshCw,
+  Search,
   ShoppingBag,
   TrendingDown,
   TrendingUp,
@@ -211,6 +214,8 @@ export default function CoinReport() {
   const [holders, setHolders] = useState<Holder[]>([]);
   const [holdError, setHoldError] = useState("");
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [holdersPage, setHoldersPage] = useState(1);
+  const [holdersSearch, setHoldersSearch] = useState("");
 
   // Every account's balance, live. Changes are grouped so the page redraws at most once a second.
   useEffect(() => {
@@ -435,7 +440,46 @@ export default function CoinReport() {
       })
       .sort((a, b) => b.bets - a.bets || a.name.localeCompare(b.name));
   }, [games, gameStats]);
-  const topHolders = useMemo(() => [...holders].sort((a, b) => b.coins - a.coins).slice(0, 10), [holders]);
+  const HOLDERS_PER_PAGE = 10;
+  const sortedHolders = useMemo(
+    () =>
+      [...holders]
+        .sort((a, b) => b.coins - a.coins)
+        .map((h, idx) => ({ ...h, rank: idx + 1 })),
+    [holders],
+  );
+  const filteredHolders = useMemo(() => {
+    const q = holdersSearch.trim().toLowerCase();
+    if (!q) return sortedHolders;
+    return sortedHolders.filter(
+      (h) =>
+        h.name.toLowerCase().includes(q) ||
+        h.displayId.toLowerCase().includes(q) ||
+        h.id.toLowerCase().includes(q),
+    );
+  }, [sortedHolders, holdersSearch]);
+  const totalHolderPages = Math.max(
+    1,
+    Math.ceil(filteredHolders.length / HOLDERS_PER_PAGE),
+  );
+  const currentHoldersPage = Math.min(holdersPage, totalHolderPages);
+  const pagedHolders = useMemo(() => {
+    const start = (currentHoldersPage - 1) * HOLDERS_PER_PAGE;
+    return filteredHolders.slice(start, start + HOLDERS_PER_PAGE);
+  }, [filteredHolders, currentHoldersPage]);
+  const holderPageNumbers = useMemo<(number | "ellipsis")[]>(() => {
+    if (totalHolderPages <= 7) {
+      return Array.from({ length: totalHolderPages }, (_, i) => i + 1);
+    }
+    const items: (number | "ellipsis")[] = [1];
+    const start = Math.max(2, currentHoldersPage - 1);
+    const end = Math.min(totalHolderPages - 1, currentHoldersPage + 1);
+    if (start > 2) items.push("ellipsis");
+    for (let p = start; p <= end; p += 1) items.push(p);
+    if (end < totalHolderPages - 1) items.push("ellipsis");
+    items.push(totalHolderPages);
+    return items;
+  }, [totalHolderPages, currentHoldersPage]);
 
   const { resellerRows, sold, soldCount, toResellers } = useMemo(() => {
     const byId = new Map(holders.map((h) => [h.id, h]));
@@ -697,9 +741,26 @@ export default function CoinReport() {
             </div>
 
             <div className="rounded-2xl border dark:border-gray-800 overflow-x-auto bg-white dark:bg-white/[0.02]">
-              <div className="px-4 pt-4 pb-2 flex items-center gap-2">
-                <Crown size={16} className="text-amber-500" />
-                <p className="text-sm font-bold dark:text-white text-black">Top 10 coin holders</p>
+              <div className="px-4 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Crown size={16} className="text-amber-500" />
+                  <p className="text-sm font-bold dark:text-white text-black">
+                    Coin holders ({full(filteredHolders.length)})
+                  </p>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                  <input
+                    type="text"
+                    value={holdersSearch}
+                    onChange={(e) => {
+                      setHoldersSearch(e.target.value);
+                      setHoldersPage(1);
+                    }}
+                    placeholder="Search name or ID..."
+                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border dark:border-gray-800 bg-transparent text-xs dark:text-white text-black outline-none focus:border-emerald-500"
+                  />
+                </div>
               </div>
               <table className="w-full">
                 <thead className="border-b dark:border-gray-800">
@@ -712,31 +773,91 @@ export default function CoinReport() {
                   </tr>
                 </thead>
                 <tbody className="divide-y dark:divide-gray-800">
-                  {topHolders.map((h, i) => (
-                    <tr key={h.id}>
-                      <td className={`${td} font-bold text-gray-400`}>{i + 1}</td>
-                      <td className={td}>
-                        <div className="flex items-center gap-3">
-                          {h.photo.startsWith("http") ? (
-                            <img src={h.photo} alt="" className="w-8 h-8 rounded-full object-cover" />
-                          ) : (
-                            <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10" />
-                          )}
-                          <div>
-                            <p className="font-bold">{h.name}</p>
-                            <p className="text-[11px] text-gray-400">{h.displayId ? `ID ${h.displayId}` : h.id}</p>
-                          </div>
-                        </div>
+                  {pagedHolders.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="py-10 text-center text-sm text-gray-500">
+                        No matching accounts
                       </td>
-                      <td className={td}>
-                        <span className={`text-xs font-bold ${GROUPS.find((g) => g.key === h.group)?.color}`}>{groupLabel(h.group)}</span>
-                      </td>
-                      <td className={`${td} font-bold`}>{full(h.coins)}</td>
-                      <td className={td}>{h.gameCoins > 0 ? full(h.gameCoins) : "—"}</td>
                     </tr>
-                  ))}
+                  ) : (
+                    pagedHolders.map((h) => (
+                      <tr key={h.id}>
+                        <td className={`${td} font-bold text-gray-400`}>{h.rank}</td>
+                        <td className={td}>
+                          <div className="flex items-center gap-3">
+                            {h.photo.startsWith("http") ? (
+                              <img src={h.photo} alt="" className="w-8 h-8 rounded-full object-cover" />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-gray-200 dark:bg-white/10" />
+                            )}
+                            <div>
+                              <p className="font-bold">{h.name}</p>
+                              <p className="text-[11px] text-gray-400">{h.displayId ? `ID ${h.displayId}` : h.id}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className={td}>
+                          <span className={`text-xs font-bold ${GROUPS.find((g) => g.key === h.group)?.color}`}>{groupLabel(h.group)}</span>
+                        </td>
+                        <td className={`${td} font-bold`}>{full(h.coins)}</td>
+                        <td className={td}>{h.gameCoins > 0 ? full(h.gameCoins) : "—"}</td>
+                      </tr>
+                    ))
+                  )}
                 </tbody>
               </table>
+              {filteredHolders.length > 0 && (
+                <div className="border-t dark:border-gray-800 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-xs text-gray-500">
+                    Showing{" "}
+                    <span className="font-bold dark:text-gray-200 text-gray-800">
+                      {full((currentHoldersPage - 1) * HOLDERS_PER_PAGE + 1)}–
+                      {full(Math.min(currentHoldersPage * HOLDERS_PER_PAGE, filteredHolders.length))}
+                    </span>{" "}
+                    of <span className="font-bold dark:text-gray-200 text-gray-800">{full(filteredHolders.length)}</span> users
+                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setHoldersPage(Math.max(1, currentHoldersPage - 1))}
+                      disabled={currentHoldersPage <= 1}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border dark:border-gray-800 text-xs font-bold text-gray-600 dark:text-gray-300 hover:border-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      <ChevronLeft size={14} />
+                      Previous
+                    </button>
+                    {holderPageNumbers.map((item, idx) =>
+                      item === "ellipsis" ? (
+                        <span key={`e-${idx}`} className="px-1.5 text-xs text-gray-400">
+                          …
+                        </span>
+                      ) : (
+                        <button
+                          key={item}
+                          type="button"
+                          onClick={() => setHoldersPage(item)}
+                          className={`min-w-[30px] px-2 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                            item === currentHoldersPage
+                              ? "bg-emerald-500 text-white"
+                              : "border dark:border-gray-800 text-gray-600 dark:text-gray-300 hover:border-emerald-500"
+                          }`}
+                        >
+                          {item}
+                        </button>
+                      ),
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setHoldersPage(Math.min(totalHolderPages, currentHoldersPage + 1))}
+                      disabled={currentHoldersPage >= totalHolderPages}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border dark:border-gray-800 text-xs font-bold text-gray-600 dark:text-gray-300 hover:border-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Next
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </>
         )}

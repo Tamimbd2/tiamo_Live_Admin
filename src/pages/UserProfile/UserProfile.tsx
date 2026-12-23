@@ -22,6 +22,7 @@ export default function UserProfile() {
   const [diamonds, setDiamonds] = useState<number>(0);
   const [giftDiamonds, setGiftDiamonds] = useState<number>(0);
   const [lockDiamonds, setLockDiamonds] = useState(false);
+  const [canBypassUserBlock, setCanBypassUserBlock] = useState(false);
   
   const [roles, setRoles] = useState({
     admin: false,
@@ -51,6 +52,7 @@ export default function UserProfile() {
         setDiamonds(Number(data.totalReceived) || Number(data.diamonds) || 0);
         setGiftDiamonds(Number(data.giftDiamonds) || 0);
         setLockDiamonds(data.lockDiamonds || false);
+        setCanBypassUserBlock(Boolean(data.canBypassUserBlock));
         setEmail(data.email || "");
 
         // Map roles
@@ -99,6 +101,7 @@ export default function UserProfile() {
         diamonds: diamonds,
         giftDiamonds,
         lockDiamonds,
+        canBypassUserBlock: Boolean(canBypassUserBlock),
         email,
         role: primaryRole,
         isHost: roles.host,
@@ -273,6 +276,19 @@ export default function UserProfile() {
                 className="w-4 h-4 text-red-500 border-gray-300 rounded focus:ring-red-500 cursor-pointer"
               />
               <label htmlFor="lockDiamonds" className="text-sm font-bold cursor-pointer">Lock Diamonds</label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="canBypassUserBlock"
+                checked={canBypassUserBlock}
+                onChange={(e) => setCanBypassUserBlock(e.target.checked)}
+                className="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-500 cursor-pointer"
+              />
+              <label htmlFor="canBypassUserBlock" className="text-sm font-bold text-purple-600 dark:text-purple-400 cursor-pointer">
+                Block Power (Enter Blocked Lives)
+              </label>
             </div>
           </div>
 

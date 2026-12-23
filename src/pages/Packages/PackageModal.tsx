@@ -35,7 +35,8 @@ export const PackageModal = ({ isOpen, onClose, onSubmit, initialData, isUploadi
   const handleFileChange = (file: File | null) => {
     setSelectedFile(file);
     if (file) {
-      if (file.type.startsWith("image/") && !file.name.toLowerCase().endsWith(".svga")) {
+      const lower = file.name.toLowerCase();
+      if (file.type.startsWith("image/") || lower.endsWith(".svga")) {
         setPreviewUrl(URL.createObjectURL(file));
       } else {
         setPreviewUrl("");

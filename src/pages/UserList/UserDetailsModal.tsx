@@ -51,6 +51,9 @@ export default function UserDetailsModal({
   const [isCoinBlocked, setIsCoinBlocked] = useState<boolean>(
     Boolean(user.isCoinBlocked || user.coinBlocked)
   );
+  const [canBypassUserBlock, setCanBypassUserBlock] = useState<boolean>(
+    Boolean(user.canBypassUserBlock)
+  );
 
   // Photo states
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -135,6 +138,7 @@ export default function UserDetailsModal({
         ...coinLockFields(isIdLocked),
         isCoinBlocked: Boolean(isCoinBlocked),
         coinBlocked: Boolean(isCoinBlocked),
+        canBypassUserBlock: Boolean(canBypassUserBlock),
         photoUrl: finalPhotoUrl,
         avatar: finalPhotoUrl,
         photo: finalPhotoUrl,
@@ -153,6 +157,7 @@ export default function UserDetailsModal({
         ...coinLockFields(isIdLocked),
         isCoinBlocked: Boolean(isCoinBlocked),
         coinBlocked: Boolean(isCoinBlocked),
+        canBypassUserBlock: Boolean(canBypassUserBlock),
         photoUrl: finalPhotoUrl,
         avatar: finalPhotoUrl,
         photo: finalPhotoUrl,
@@ -410,6 +415,27 @@ export default function UserDetailsModal({
                     Hosts are locked when approved. Only admin can unlock.
                   </p>
                 )}
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
+                  Block Power (Enter Blocked Lives)
+                </label>
+                <select
+                  value={canBypassUserBlock ? "bypass" : "normal"}
+                  onChange={(e) => setCanBypassUserBlock(e.target.value === "bypass")}
+                  className={`w-full px-4 py-3 rounded-2xl border bg-gray-50/50 dark:bg-gray-800/50 font-bold text-sm focus:outline-none focus:ring-2 focus:border-transparent transition-all cursor-pointer ${
+                    canBypassUserBlock
+                      ? "border-purple-400 text-purple-600 dark:text-purple-400 focus:ring-purple-500"
+                      : "border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 focus:ring-blue-500"
+                  }`}
+                >
+                  <option value="normal">Normal (Cannot Enter If Blocked By Host)</option>
+                  <option value="bypass">⚡ Block Power (Can Enter Blocked Live Silently)</option>
+                </select>
+                <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                  When enabled, hosts who block this ID still see them as blocked, but this ID can still join their live rooms.
+                </p>
               </div>
             </div>
           </div>

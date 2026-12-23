@@ -24,6 +24,7 @@ export interface User {
   lastActivity?: any;
   isCoinBlocked?: boolean;
   coinBlocked?: boolean;
+  canBypassUserBlock?: boolean;
   [key: string]: any;
 }
 

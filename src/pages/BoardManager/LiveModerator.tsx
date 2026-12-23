@@ -2,10 +2,11 @@ import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router";
 import { ref, onValue, Unsubscribe, remove } from "firebase/database";
 import { rtdb } from "../../lib/firebase";
-import { Search, ShieldAlert, PowerOff } from "lucide-react";
+import { Search, ShieldAlert, PowerOff, Pin, PinOff } from "lucide-react";
 import ModeratorTable from "./ModeratorTable";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router";
+import { toggleLivePin } from "./livePin";
 
 interface ParticipantData {
   isOnline?: boolean;
@@ -25,6 +26,8 @@ export default function LiveModerator() {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
   const [ending, setEnding] = useState(false);
+  const [isPinned, setIsPinned] = useState(false);
+  const [pinning, setPinning] = useState(false);
   const isAudio = mode === "audio";
   const navigate = useNavigate();
 
@@ -43,8 +46,29 @@ export default function LiveModerator() {
           : []
       );
     });
-    return () => unsub();
+    const streamPath = isAudio ? `rooms/${roomId}` : `live_streams/${roomId}`;
+    const unsubStream: Unsubscribe = onValue(ref(rtdb, streamPath), (snap) => {
+      const streamData = snap.val() as { isPinned?: boolean } | null;
+      setIsPinned(streamData?.isPinned === true);
+    });
+    return () => {
+      unsub();
+      unsubStream();
+    };
   }, [roomId, mode, isAudio]);
+
+  const handleTogglePin = async () => {
+    if (!roomId || !mode || pinning) return;
+    setPinning(true);
+    try {
+      await toggleLivePin(mode, roomId, isPinned);
+    } catch (error) {
+      console.error("Error toggling pin:", error);
+      toast.error("Failed to update pin status");
+    } finally {
+      setPinning(false);
+    }
+  };
 
   const filtered = useMemo(
     () => users.filter((u) => u.id.toLowerCase().includes(query.toLowerCase())),
@@ -125,14 +149,28 @@ export default function LiveModerator() {
               }}
             />
           </div>
-          <button 
-            onClick={handleEndStream}
-            disabled={ending}
-            className="flex items-center gap-2 bg-[#ef4444] hover:bg-red-600 text-white px-6 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all lg:ml-auto w-full lg:w-auto justify-center disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <PowerOff size={16} />
-            {ending ? "Ending..." : "End Live"}
-          </button>
+          <div className="flex flex-col sm:flex-row gap-3 lg:ml-auto w-full lg:w-auto">
+            <button
+              onClick={handleTogglePin}
+              disabled={pinning}
+              className={`flex items-center gap-2 px-6 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 disabled:cursor-not-allowed ${
+                isPinned
+                  ? "bg-amber-500 hover:bg-amber-600 text-white"
+                  : "bg-amber-100 hover:bg-amber-200 text-amber-800 dark:bg-amber-900/30 dark:hover:bg-amber-900/50 dark:text-amber-300"
+              }`}
+            >
+              {isPinned ? <PinOff size={16} /> : <Pin size={16} />}
+              {pinning ? "Updating..." : isPinned ? "Unpin Live" : "Pin to Top"}
+            </button>
+            <button 
+              onClick={handleEndStream}
+              disabled={ending}
+              className="flex items-center gap-2 bg-[#ef4444] hover:bg-red-600 text-white px-6 py-4 rounded-2xl font-bold uppercase tracking-wider text-xs transition-all justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <PowerOff size={16} />
+              {ending ? "Ending..." : "End Live"}
+            </button>
+          </div>
         </header>
 
         <ModeratorTable
