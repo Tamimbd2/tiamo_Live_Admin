@@ -262,6 +262,7 @@ export const ManualPackageModal = ({
 
       const payload = {
         imageUrl: pkgUrl,
+        storeItemId: chosenPackage.id || "",
         expiresAt: expiresAtValue,
         name: chosenPackage.name || categoryName,
         assignedAt: serverTimestamp(),
@@ -321,6 +322,7 @@ export const ManualPackageModal = ({
         await updateDoc(doc(db, "users", uid), {
           [`activeAddOns.${categoryName}`]: {
             imageUrl: nextUrl,
+            storeItemId: nextItem.id || "",
             name: nextItem.name || categoryName,
             expiresAt: nextItem.expiresAt ?? null,
             assignedAt: serverTimestamp(),

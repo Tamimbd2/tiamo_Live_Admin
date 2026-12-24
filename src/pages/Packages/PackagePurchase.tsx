@@ -199,6 +199,7 @@ export default function PackagePurchase({
 
       const payload = {
         imageUrl: imgUrl || "",
+        storeItemId: pkg?.id || "",
         expiresAt: expiresAtTimestamp,
         name: pkg?.name || categoryName,
         assignedAt: serverTimestamp(),

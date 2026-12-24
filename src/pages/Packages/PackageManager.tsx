@@ -56,7 +56,7 @@ export default function PackageManager({ categoryName }: PackageManagerProps) {
     return uploadFile(file);
   };
 
-  const handleSubmit = async (formData: Partial<Gift>, file: File | null) => {
+  const handleSubmit = async (formData: Partial<Gift>, file: File | null, frameFile?: File | null) => {
     if (!editData && !file) {
       toast.error("Please select an image, SVGA, or GIF file!");
       return;
@@ -72,6 +72,11 @@ export default function PackageManager({ categoryName }: PackageManagerProps) {
         finalIconUrl = finalImageUrl;
       }
 
+      let finalFrameUrl = formData.frameUrl ?? editData?.frameUrl ?? "";
+      if (frameFile) {
+        finalFrameUrl = await handleUpload(frameFile);
+      }
+
       const payload = {
         name: formData.name || (file ? file.name.split('.')[0] : "Unnamed Package"),
         price: Number(formData.price),
@@ -80,6 +85,8 @@ export default function PackageManager({ categoryName }: PackageManagerProps) {
         tier: "premium",
         imageURL: finalImageUrl,
         iconURL: finalIconUrl,
+        // Optional frame the app shows around the owner's avatar; "" = none.
+        frameUrl: finalFrameUrl || "",
         isActive: true,
         updatedAt: serverTimestamp(),
       };

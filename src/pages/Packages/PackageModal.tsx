@@ -1,12 +1,12 @@
 import { useState, useEffect, FormEvent } from "react";
-import { X, Loader2, Film, ImageIcon } from "lucide-react";
+import { X, Loader2, Film, ImageIcon, Frame } from "lucide-react";
 import { Gift } from "./types";
 import { SVGAPreview } from "../../components/SVGAPreview";
 
 interface PackageModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (data: Partial<Gift>, file: File | null) => void;
+  onSubmit: (data: Partial<Gift>, file: File | null, frameFile?: File | null) => void;
   initialData?: Gift | null;
   isUploading: boolean;
   categoryName: string;
@@ -20,16 +20,21 @@ export const PackageModal = ({ isOpen, onClose, onSubmit, initialData, isUploadi
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string>("");
+  const [frameFile, setFrameFile] = useState<File | null>(null);
+  const [framePreview, setFramePreview] = useState<string>("");
 
   useEffect(() => {
     if (initialData) {
       setFormData({ ...initialData, tier: "premium" });
       setPreviewUrl(initialData.imageURL || (initialData as any).imageUrl || "");
+      setFramePreview(initialData.frameUrl || "");
     } else {
-      setFormData({ name: "", price: "", tier: "premium" });
+      setFormData({ name: "", price: "", tier: "premium", frameUrl: "" });
       setPreviewUrl("");
+      setFramePreview("");
     }
     setSelectedFile(null);
+    setFrameFile(null);
   }, [initialData, isOpen]);
 
   const handleFileChange = (file: File | null) => {
@@ -52,6 +57,8 @@ export const PackageModal = ({ isOpen, onClose, onSubmit, initialData, isUploadi
     ? selectedFile.name.toLowerCase().endsWith(".svga")
     : Boolean(previewUrl && previewUrl.toLowerCase().includes(".svga"));
 
+  const frameIsSvga = (frameFile?.name || framePreview).toLowerCase().includes(".svga");
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md lg:pl-64 dark:bg-black/80 bg-black/20">
       <div className="dark:bg-gray-900 bg-white w-full max-w-md rounded-[2.5rem] p-8 shadow-2xl relative border md:border-gray-100 dark:border-gray-800">
@@ -62,7 +69,20 @@ export const PackageModal = ({ isOpen, onClose, onSubmit, initialData, isUploadi
           </button>
         </div>
 
-        <form className="space-y-4" onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(formData, selectedFile); }}>
+        <form className="space-y-4 max-h-[75vh] overflow-y-auto pr-1" onSubmit={(e: FormEvent) => { e.preventDefault(); onSubmit(formData, selectedFile, frameFile); }}>
+          <div className="space-y-1">
+            <label className="text-[10px] font-black text-gray-400 ml-1 uppercase tracking-wider">
+              Package Name
+            </label>
+            <input
+              type="text"
+              placeholder="e.g. Tiamo King 1 (empty = file name)"
+              className="w-full p-4 rounded-2xl outline-none border transition-all bg-gray-50 dark:bg-gray-800 dark:text-white border focus:border-blue-500 cursor-text"
+              value={formData.name || ""}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            />
+          </div>
+
           <div className="space-y-1">
             <label className="text-[10px] font-black text-gray-400 ml-1 uppercase tracking-wider">
               Coin Price
@@ -126,6 +146,59 @@ export const PackageModal = ({ isOpen, onClose, onSubmit, initialData, isUploadi
                 onChange={(e) => handleFileChange(e.target.files?.[0] || null)}
               />
             </label>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-black text-gray-400 ml-1 uppercase tracking-wider flex items-center gap-1">
+              <Frame size={12} /> Optional Viewer Frame (PNG / WebP / GIF / SVGA)
+            </label>
+            <div className="flex items-center gap-3 p-3 rounded-2xl border border-dashed border-amber-300/60 dark:border-amber-700/50 bg-amber-50/40 dark:bg-amber-900/10">
+              <label className="relative w-20 h-20 shrink-0 rounded-xl bg-gray-900 flex items-center justify-center cursor-pointer overflow-hidden">
+                {framePreview ? (
+                  <>
+                    <div className="absolute w-9 h-9 rounded-full bg-teal-600 mt-3" />
+                    {frameIsSvga ? (
+                      <div className="relative w-full h-full"><SVGAPreview url={framePreview} /></div>
+                    ) : (
+                      <img src={framePreview} alt="Frame" className="relative w-full h-full object-contain" />
+                    )}
+                  </>
+                ) : (
+                  <Frame className="text-amber-400" size={26} />
+                )}
+                <input
+                  type="file"
+                  accept="image/png,image/webp,image/gif,.svga"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    setFrameFile(f);
+                    setFramePreview(f ? URL.createObjectURL(f) : formData.frameUrl || "");
+                  }}
+                />
+              </label>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-bold text-gray-700 dark:text-gray-200 truncate">
+                  {frameFile ? frameFile.name : framePreview ? "Frame attached (click picture to change)" : "No frame (click the box to add)"}
+                </p>
+                <p className="text-[10px] text-gray-400 mt-0.5 leading-snug">
+                  Users with this package get it free around their picture in the live room viewer line. Square image with a round hole in the middle, like the VIP frame (500x500).
+                </p>
+                {framePreview && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFrameFile(null);
+                      setFramePreview("");
+                      setFormData({ ...formData, frameUrl: "" });
+                    }}
+                    className="mt-1.5 px-3 py-1 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 text-[11px] font-bold"
+                  >
+                    Remove frame
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           <button

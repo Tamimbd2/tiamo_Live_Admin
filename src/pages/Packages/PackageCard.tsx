@@ -78,6 +78,21 @@ export const PackageCard = ({ gift, onEdit, onDelete, onAssign, isSelected, onSe
         )}
       </div>
 
+      <p className="text-xs font-bold text-center text-gray-700 dark:text-gray-200 truncate px-1 mb-1">{gift.name}</p>
+
+      {gift.frameUrl && (
+        <div className="flex items-center justify-center gap-1.5 mb-1" title="Comes with a free viewer frame">
+          <div className="w-9 h-9">
+            {gift.frameUrl.toLowerCase().includes(".svga") ? (
+              <SVGAPreview url={gift.frameUrl} />
+            ) : (
+              <img src={gift.frameUrl} alt="Frame" className="w-full h-full object-contain" />
+            )}
+          </div>
+          <span className="text-[10px] font-black uppercase text-amber-500">+ Frame</span>
+        </div>
+      )}
+
       <div className="px-1 flex justify-center mt-1">
         {isPremium ? (
           <div className="flex items-center gap-1.5 text-yellow-500 font-bold">

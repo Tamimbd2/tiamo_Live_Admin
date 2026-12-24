@@ -9,6 +9,8 @@ export interface Gift {
   tier?: "free" | "premium";
   imageURL: string;
   iconURL: string;
+  /** Optional frame shown around the owner's avatar in the room viewer line. */
+  frameUrl?: string;
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
 }
