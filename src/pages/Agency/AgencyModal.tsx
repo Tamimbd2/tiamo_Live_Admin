@@ -3,6 +3,7 @@ import { db } from "../../lib/firebase";
 import { collection, doc, updateDoc, setDoc, onSnapshot, serverTimestamp } from "firebase/firestore";
 import { X, Loader2, Search, User } from "lucide-react";
 import toast from "react-hot-toast";
+import { newAgencyCode } from "../../lib/agencyCode";
 
 interface AgencyModalProps {
   onClose: () => void;
@@ -49,7 +50,7 @@ export default function AgencyModal({ onClose }: AgencyModalProps) {
     const name = selectedUser.displayName || selectedUser.name || "—";
 
     try {
-      const agencyId = Math.floor(100000 + Math.random() * 900000);
+      const agencyId = await newAgencyCode();
       const appId = `APP_${Date.now()}`;
       const role = "agency";
 

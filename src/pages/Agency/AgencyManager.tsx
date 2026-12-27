@@ -43,6 +43,11 @@ import {
 import toast from "react-hot-toast";
 import AgencyModal from "./AgencyModal";
 import EditAgencyModal from "./EditAgencyModal";
+import AgencyCodeModal from "./AgencyCodeModal";
+import { countCodeWork, newAgencyCode } from "../../lib/agencyCode";
+
+/** Agencies getting a code right now; the live list updates while that runs. */
+const gettingCode = new Set<string>();
 
 interface AgencyData {
   id: string;
@@ -284,7 +289,7 @@ function DetailModal({
   const handleGenerateMissingId = async () => {
     setGeneratingId(true);
     try {
-      const generatedId = Math.floor(100000 + Math.random() * 900000);
+      const generatedId = await newAgencyCode();
 
       // 1. Create/Set agency document in `agencies` collection
       await setDoc(doc(db, "agencies", generatedId.toString()), {
@@ -723,6 +728,13 @@ export default function AgencyManager() {
   const [passwordAgency, setPasswordAgency] = useState<AgencyData | null>(null);
   const [editingAgency, setEditingAgency] = useState<AgencyData | null>(null);
   const [editAgencyModalOpen, setEditAgencyModalOpen] = useState(false);
+  const [codeModalOpen, setCodeModalOpen] = useState(false);
+  const [longCodes, setLongCodes] = useState(0);
+
+  useEffect(() => {
+    if (codeModalOpen) return;
+    countCodeWork().then(setLongCodes).catch(console.error);
+  }, [codeModalOpen]);
 
   // Normalize agency_applications fields → AgencyData shape
   const normalize = (d: Record<string, unknown>, id: string): AgencyData => ({
@@ -752,9 +764,10 @@ export default function AgencyManager() {
 
   const checkAndAutoGenerateIds = async (list: AgencyData[]) => {
     for (const agency of list) {
-      if (agency.status === "active" && !agency.agencyId) {
+      if (agency.status === "active" && !agency.agencyId && !gettingCode.has(agency.id)) {
+        gettingCode.add(agency.id);
         try {
-          const generatedId = Math.floor(100000 + Math.random() * 900000);
+          const generatedId = await newAgencyCode();
 
           // 1. Create agency document in `agencies` collection
           await setDoc(doc(db, "agencies", generatedId.toString()), {
@@ -788,9 +801,11 @@ export default function AgencyManager() {
             agencyId: generatedId,
           });
 
-          console.log(`Auto-assigned 6-digit ID: ${generatedId} to active agency: ${agency.name}`);
+          console.log(`Auto-assigned 3-digit ID: ${generatedId} to active agency: ${agency.name}`);
         } catch (err) {
           console.error("Auto ID generation error:", err);
+        } finally {
+          gettingCode.delete(agency.id);
         }
       }
     }
@@ -963,9 +978,9 @@ export default function AgencyManager() {
       const agency = agencies.find((a) => a.id === id);
       let agencyId = agency?.agencyId;
 
-      // If we are activating it and it does not have a 6-digit agencyId yet:
+      // If we are activating it and it does not have an agency code yet:
       if (newStatus === "active" && !agencyId) {
-        agencyId = Math.floor(100000 + Math.random() * 900000);
+        agencyId = await newAgencyCode();
 
         // 1. Create/Set agency document in `agencies` collection
         await setDoc(doc(db, "agencies", agencyId.toString()), {
@@ -1126,13 +1141,24 @@ export default function AgencyManager() {
             Global agency and owner management
           </p>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all text-sm"
-        >
-          <Plus size={18} />
-          Add New Agency
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          {longCodes > 0 && (
+            <button
+              onClick={() => setCodeModalOpen(true)}
+              className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-5 py-3 rounded-2xl font-bold active:scale-95 transition-all text-sm"
+            >
+              <Hash size={18} />
+              Make codes 3 digits ({longCodes})
+            </button>
+          )}
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-2xl font-bold shadow-lg shadow-blue-500/20 active:scale-95 transition-all text-sm"
+          >
+            <Plus size={18} />
+            Add New Agency
+          </button>
+        </div>
       </div>
 
       {/* Stats Cards */}
@@ -1500,6 +1526,7 @@ export default function AgencyManager() {
       </div>
 
       {isModalOpen && <AgencyModal onClose={() => setIsModalOpen(false)} />}
+      {codeModalOpen && <AgencyCodeModal onClose={() => setCodeModalOpen(false)} />}
 
       {selectedAgency && (
         <DetailModal

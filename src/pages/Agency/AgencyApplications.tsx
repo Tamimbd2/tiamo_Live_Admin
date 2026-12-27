@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useRef, useState, useEffect } from "react";
 import { db } from "../../lib/firebase";
 import {
   collection,
@@ -29,6 +29,7 @@ import {
   Search,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { newAgencyCode } from "../../lib/agencyCode";
 
 interface AgencyApplication {
   id: string;
@@ -306,15 +307,14 @@ export default function AgencyApplications() {
     setFiltered(result);
   }, [applications, statusFilter, search]);
 
-  // Generate a permanent readable Agency ID: 6-digit integer
-  const generateAgencyId = (): number => {
-    return Math.floor(100000 + Math.random() * 900000);
-  };
+  const approving = useRef(new Set<string>());
 
   const handleApprove = async (app: AgencyApplication) => {
+    if (approving.current.has(app.id)) return; // pressed twice
+    approving.current.add(app.id);
     try {
-      // 1. Generate permanent Agency ID
-      const agencyId = generateAgencyId();
+      // 1. A free 3-digit agency code
+      const agencyId = await newAgencyCode();
 
       // 2. Create agency entry in `agencies` collection using agencyId as doc ID
       await setDoc(doc(db, "agencies", agencyId.toString()), {
@@ -360,6 +360,8 @@ export default function AgencyApplications() {
     } catch (err) {
       console.error(err);
       toast.error("Approval failed. Check console.");
+    } finally {
+      approving.current.delete(app.id);
     }
   };
 
