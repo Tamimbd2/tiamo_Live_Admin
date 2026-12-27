@@ -250,3 +250,40 @@ export async function finishInterruptedChanges(): Promise<number> {
   }
   return snap.size;
 }
+
+/** The agency that has [code] now, if any. */
+export async function agencyWithCode(code: string): Promise<{ docId: string; name: string } | null> {
+  const snap = await getDoc(doc(db, "agencies", code));
+  if (!snap.exists()) return null;
+  return { docId: code, name: String(snap.data().name ?? snap.data().agencyName ?? "—") };
+}
+
+/**
+ * Gives one agency a chosen 3-digit code. If another agency has it, that one
+ * first moves to a free random code. Returns that agency's new code.
+ */
+export async function setAgencyCode(docId: string, code: string): Promise<{ otherName: string; otherCode: number } | null> {
+  if (!isThreeDigitCode(code)) throw new Error("The code must be 3 digits, 100 to 999");
+  if (docId === code) return null;
+  // An unfinished move still looks for its old code; it has to end before that
+  // code goes to somebody else.
+  await finishInterruptedChanges();
+  const own = await getDoc(doc(db, "agencies", docId));
+  if (!own.exists()) throw new Error("This agency was not found");
+
+  const other = await agencyWithCode(code);
+  let moved: { otherName: string; otherCode: number } | null = null;
+  if (other) {
+    const otherCode = await newAgencyCode();
+    await applyCodeChange({ docId: code, oldCode: code, newCode: otherCode, name: other.name });
+    moved = { otherName: other.name, otherCode };
+  }
+  if (await hasOldLinks(code)) throw new Error(`Hosts of a deleted agency still have code ${code}. Choose another one.`);
+  await applyCodeChange({
+    docId,
+    oldCode: String(own.data().agencyId ?? docId),
+    newCode: Number(code),
+    name: String(own.data().name ?? "—"),
+  });
+  return moved;
+}

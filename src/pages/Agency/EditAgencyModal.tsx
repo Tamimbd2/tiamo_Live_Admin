@@ -24,6 +24,7 @@ import {
   EyeOff,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import AgencyCodeField from "./AgencyCodeField";
 
 export interface AgencyData {
   id: string;
@@ -364,6 +365,8 @@ export default function EditAgencyModal({
           {/* Form Fields Grid */}
           <div className="space-y-4">
             {/* Agency Name */}
+            {displayId && <AgencyCodeField docId={displayId} onChanged={onClose} />}
+
             <div>
               <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider mb-1.5">
                 Agency Name <span className="text-red-500">*</span>
