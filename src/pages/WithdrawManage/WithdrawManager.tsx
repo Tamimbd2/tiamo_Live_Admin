@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
+import { matchesSearch } from "../../utils/userSearch";
+import { type HostKind, type Rates, parseKind, ratesFrom, requestTaka } from "../../utils/withdrawRates";
 import { db } from "../../lib/firebase";
 import { 
   collection, onSnapshot, query, orderBy, doc, updateDoc, 
-  getDoc, setDoc, serverTimestamp, deleteDoc 
+  getDoc, getDocs, setDoc, serverTimestamp, deleteDoc, where, type FieldValue
 } from "firebase/firestore";
-import { Trash2, Check, Settings, Save, Loader2 } from "lucide-react";
+import { Trash2, Check, Copy, Mic, Settings, Save, Loader2, Video } from "lucide-react";
 import toast from "react-hot-toast";
 
 interface Withdrawal {
@@ -15,13 +17,54 @@ interface Withdrawal {
   accountNumber?: string;
   accountDetails?: string;
   status: "pending" | "approved" | "rejected";
-  createdAt: any;
+  createdAt?: { toDate?: () => Date } | null;
+  /** Video or audio host. */
+  kind: HostKind | null;
+  /** Taka and rate fixed when it was approved. */
+  paidBdt?: number;
+  paidRate?: number;
   userContext?: {
     displayName?: string;
     displayId?: string;
     photoUrl?: string;
   };
 }
+
+interface HostInfo {
+  displayName?: string;
+  displayId?: string;
+  photoUrl?: string;
+  kind: HostKind | null;
+}
+
+/** The host's name and the type they chose when applying to an agency. */
+async function loadHost(userId: string): Promise<HostInfo> {
+  const snap = await getDoc(doc(db, "users", userId));
+  const u = snap.data() || {};
+  let kind = parseKind(u.hostType);
+  if (!kind) {
+    // Approved before the type was saved on the account: newest request.
+    const reqs = await getDocs(query(collection(db, "HostRequests"), where("applicantId", "==", userId)));
+    let newest = -1;
+    reqs.docs.forEach((d) => {
+      const r = d.data();
+      const k = parseKind(r.liveType);
+      const at = r.createdAt?.toMillis?.() ?? 0;
+      if (r.status === "approved" && k && at > newest) {
+        newest = at;
+        kind = k;
+      }
+    });
+  }
+  return {
+    displayName: u.displayName || u.name,
+    displayId: u.displayId || u.uid,
+    photoUrl: u.photoUrl || u.avatar,
+    kind,
+  };
+}
+
+const taka = (n: number) => `৳${n.toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 export default function WithdrawManager() {
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
@@ -36,7 +79,11 @@ export default function WithdrawManager() {
   const [bulkAction, setBulkAction] = useState("");
 
   // Settings
-  const [bdtPerLakh, setBdtPerLakh] = useState<string>("0");
+  const [rates, setRates] = useState<Rates>({ audio: 0, video: 0 });
+  const [rateInput, setRateInput] = useState<Record<HostKind, string>>({ audio: "", video: "" });
+  const [kindFilter, setKindFilter] = useState<"all" | HostKind>("all");
+  // One read per host, however often the list changes.
+  const hosts = useRef(new Map<string, Promise<HostInfo>>());
   const [isWithdrawEnabled, setIsWithdrawEnabled] = useState<boolean>(true);
   const [isSavingRate, setIsSavingRate] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -49,26 +96,28 @@ export default function WithdrawManager() {
         const data = await Promise.all(
           snap.docs.map(async (d) => {
             const docData = d.data();
-            let userContext = docData.userContext || {};
-            if (docData.userId && !userContext.displayName) {
+            let host: HostInfo | undefined;
+            if (docData.userId) {
               try {
-                const userDoc = await getDoc(doc(db, "users", docData.userId));
-                if (userDoc.exists()) {
-                  const uData = userDoc.data();
-                  userContext = {
-                    displayName: uData.displayName || uData.name,
-                    displayId: uData.displayId || uData.uid,
-                    photoUrl: uData.photoUrl || uData.avatar,
-                  };
+                let pending = hosts.current.get(docData.userId);
+                if (!pending) {
+                  pending = loadHost(docData.userId);
+                  hosts.current.set(docData.userId, pending);
                 }
+                host = await pending;
               } catch (e) {
+                hosts.current.delete(docData.userId);
                 console.error("Error fetching user for withdrawal", e);
               }
             }
+            const userContext = docData.userContext?.displayName ? docData.userContext : host || {};
             return {
               ...docData,
               id: d.id,
               amount: docData.diamonds || docData.amount || 0,
+              // The type from the agency application; older app versions let the
+              // host pick one here, so that one only counts without the other.
+              kind: host?.kind ?? parseKind(docData.liveType),
               userContext,
             } as Withdrawal;
           })
@@ -86,7 +135,9 @@ export default function WithdrawManager() {
     const settingsUnsubscribe = onSnapshot(doc(db, "appSettings", "Withdraw_config"), (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data();
-        setBdtPerLakh(data.bdtPerLakh || "0");
+        const r = ratesFrom(data);
+        setRates(r);
+        setRateInput({ audio: r.audio ? String(r.audio) : "", video: r.video ? String(r.video) : "" });
         setIsWithdrawEnabled(data.isWithdrawEnabled ?? true);
       }
     });
@@ -97,13 +148,31 @@ export default function WithdrawManager() {
     };
   }, []);
 
+  /** An approved request keeps its taka when the rate changes later. */
+  const statusUpdate = (id: string, status: string) => {
+    const w = withdrawals.find((x) => x.id === id);
+    const update: Record<string, FieldValue | string | number | null> = { status, updatedAt: serverTimestamp() };
+    if (status === "approved" && w?.kind && rates[w.kind] > 0) {
+      update.paidBdt = requestTaka({ ...w, status: "pending" }, rates);
+      update.paidRate = rates[w.kind];
+      update.paidKind = w.kind;
+    }
+    return update;
+  };
+
+  const copyNumber = async (value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast.success(`Copied ${value}`);
+    } catch {
+      toast.error("Could not copy");
+    }
+  };
+
   const handleUpdateStatus = async (id: string, status: "approved" | "rejected") => {
     const loadingToast = toast.loading(`Marking as ${status}...`);
     try {
-      await updateDoc(doc(db, "WithdrawRequests", id), {
-        status,
-        updatedAt: serverTimestamp(),
-      });
+      await updateDoc(doc(db, "WithdrawRequests", id), statusUpdate(id, status));
       toast.success(`Withdrawal ${status} successfully`, { id: loadingToast });
     } catch (error) {
       console.error(error);
@@ -130,10 +199,7 @@ export default function WithdrawManager() {
         if (bulkAction === "delete") {
           return deleteDoc(doc(db, "WithdrawRequests", id));
         } else {
-          return updateDoc(doc(db, "WithdrawRequests", id), {
-            status: bulkAction,
-            updatedAt: serverTimestamp(),
-          });
+          return updateDoc(doc(db, "WithdrawRequests", id), statusUpdate(id, bulkAction));
         }
       });
       await Promise.all(promises);
@@ -167,15 +233,18 @@ export default function WithdrawManager() {
   };
 
   const handleSaveRate = async () => {
-    if (!bdtPerLakh || isNaN(Number(bdtPerLakh))) {
-      toast.error("Please enter a valid amount");
+    const audio = Number(rateInput.audio);
+    const video = Number(rateInput.video);
+    if (!(audio > 0) || !(video > 0)) {
+      toast.error("Please enter the taka for both audio and video");
       return;
     }
     setIsSavingRate(true);
     const tid = toast.loading("Saving configuration...");
     try {
       await setDoc(doc(db, "appSettings", "Withdraw_config"), {
-        bdtPerLakh: bdtPerLakh,
+        audioBdtPerLakh: audio,
+        videoBdtPerLakh: video,
         isWithdrawEnabled,
         updatedAt: serverTimestamp(),
       }, { merge: true });
@@ -191,21 +260,17 @@ export default function WithdrawManager() {
 
   const filteredWithdrawals = useMemo(() => {
     return withdrawals.filter(w => {
-      let matches = true;
-      if (appliedSearchQuery) {
-         const qLower = appliedSearchQuery.toLowerCase();
-         if (!(
-            w.userContext?.displayName?.toLowerCase().includes(qLower) ||
-            w.userContext?.displayId?.toLowerCase().includes(qLower) ||
-            w.accountNumber?.toLowerCase().includes(qLower) ||
-            w.id.toLowerCase().includes(qLower)
-         )) {
-             matches = false;
-         }
+      let matches = kindFilter === "all" || w.kind === kindFilter;
+      if (matches && appliedSearchQuery) {
+         matches = matchesSearch(appliedSearchQuery, {
+            ids: [w.userContext?.displayId, w.id],
+            text: [w.userContext?.displayName],
+            numbers: [w.accountNumber],
+         });
       }
       return matches;
     });
-  }, [withdrawals, appliedSearchQuery]);
+  }, [withdrawals, appliedSearchQuery, kindFilter]);
 
   const pendingAmount = useMemo(() => {
     return withdrawals.filter(w => w.status === "pending").reduce((acc, w) => acc + (Number(w.amount) || 0), 0);
@@ -214,6 +279,11 @@ export default function WithdrawManager() {
   const approvedAmount = useMemo(() => {
     return withdrawals.filter(w => w.status === "approved").reduce((acc, w) => acc + (Number(w.amount) || 0), 0);
   }, [withdrawals]);
+
+  const sumTaka = (status: string) =>
+    withdrawals
+      .filter((w) => w.status === status)
+      .reduce((acc, w) => acc + (requestTaka(w, rates) ?? 0), 0);
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -233,55 +303,58 @@ export default function WithdrawManager() {
   return (
     <div className="p-4 md:p-8 max-w-[1400px] mx-auto min-h-[calc(100vh-64px)] font-sans">
       
-      {/* Hidden Settings Toggle */}
-      <div className="flex justify-end mb-2">
-        <button onClick={() => setShowSettings(!showSettings)} className="text-gray-400 hover:text-gray-600 dark:hover:text-white p-2">
-          <Settings size={18} />
-        </button>
-      </div>
-
-      {showSettings && (
-        <div className="mb-6 p-6 bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
-          <h2 className="text-lg font-bold dark:text-white mb-4">Withdrawal Configuration</h2>
-          <div className="flex flex-col md:flex-row gap-6 items-end">
-            <div className="w-full md:flex-1">
-              <label className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">
-                Amount in BDT (per 1 Lakh Coins)
+      {/* Rates: taka per lakh for audio and video hosts */}
+      <div className="mb-6 p-5 bg-white dark:bg-gray-800 rounded-2xl shadow-sm border border-gray-100 dark:border-gray-700">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-bold dark:text-white">Withdraw rate (1 lakh coins)</h2>
+          <button onClick={() => setShowSettings(!showSettings)} title="More settings" className="text-gray-400 hover:text-gray-600 dark:hover:text-white p-2">
+            <Settings size={18} />
+          </button>
+        </div>
+        <div className="flex flex-col md:flex-row gap-4 md:items-end">
+          {(["audio", "video"] as HostKind[]).map((kind) => (
+            <div key={kind} className="w-full md:flex-1">
+              <label htmlFor={`rate-${kind}`} className="text-sm font-bold text-gray-600 dark:text-gray-300 mb-2 flex items-center gap-2">
+                {kind === "audio" ? <Mic size={16} className="text-green-600" /> : <Video size={16} className="text-rose-600" />}
+                {kind === "audio" ? "Audio Live: 1 lakh =" : "Video Live: 1 lakh ="}
               </label>
               <div className="relative">
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 font-bold text-gray-400">৳</span>
                 <input
+                  id={`rate-${kind}`}
                   type="number"
-                  value={bdtPerLakh}
-                  onChange={(e) => setBdtPerLakh(e.target.value)}
+                  min="0"
+                  placeholder="0"
+                  value={rateInput[kind]}
+                  onChange={(e) => setRateInput((r) => ({ ...r, [kind]: e.target.value }))}
                   className="w-full pl-8 pr-4 py-3 rounded-xl border dark:border-gray-700 bg-gray-50 dark:bg-gray-900 outline-none focus:ring-2 ring-blue-500 font-bold dark:text-white"
                 />
               </div>
             </div>
-            
-            <div className="w-full md:w-auto pb-1 flex items-center gap-4 bg-gray-50 dark:bg-gray-900 px-4 py-3 rounded-xl border border-gray-100 dark:border-gray-700 h-[48px]">
-              <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Enable Withdrawals</span>
-              <button
-                onClick={() => setIsWithdrawEnabled(!isWithdrawEnabled)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  isWithdrawEnabled ? "bg-blue-500" : "bg-gray-300 dark:bg-gray-600"
-                }`}
-              >
-                <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isWithdrawEnabled ? "translate-x-6" : "translate-x-1"}`} />
-              </button>
-            </div>
-
+          ))}
+          <button
+            onClick={handleSaveRate}
+            disabled={isSavingRate}
+            className="px-8 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 h-[50px]"
+          >
+            {isSavingRate ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
+            Save
+          </button>
+        </div>
+        {showSettings && (
+          <div className="mt-4 flex items-center gap-4">
+            <span className="text-sm font-bold text-gray-700 dark:text-gray-300">Enable Withdrawals</span>
             <button
-              onClick={handleSaveRate}
-              disabled={isSavingRate}
-              className="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 h-[48px]"
+              onClick={() => setIsWithdrawEnabled(!isWithdrawEnabled)}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                isWithdrawEnabled ? "bg-blue-500" : "bg-gray-300 dark:bg-gray-600"
+              }`}
             >
-              {isSavingRate ? <Loader2 className="animate-spin" size={20} /> : <Save size={20} />}
-              Save
+              <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isWithdrawEnabled ? "translate-x-6" : "translate-x-1"}`} />
             </button>
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Top Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
@@ -298,6 +371,7 @@ export default function WithdrawManager() {
               </svg>
               {pendingAmount.toLocaleString()}
             </h2>
+            <p className="text-lg font-bold mt-1">{taka(sumTaka("pending"))}</p>
           </div>
           <svg width="100" height="100" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1" className="absolute -right-6 -bottom-6 opacity-20">
             <path d="M6 3h12l4 6-10 13L2 9z"/>
@@ -317,6 +391,7 @@ export default function WithdrawManager() {
               </svg>
               {approvedAmount.toLocaleString()}
             </h2>
+            <p className="text-lg font-bold mt-1">{taka(sumTaka("approved"))}</p>
           </div>
           <button 
             onClick={handleClearApproved}
@@ -343,6 +418,19 @@ export default function WithdrawManager() {
           >
             Search
           </button>
+          <div className="flex rounded overflow-hidden border border-gray-200 dark:border-gray-700">
+            {(["all", "audio", "video"] as const).map((k) => (
+              <button
+                key={k}
+                onClick={() => setKindFilter(k)}
+                className={`px-4 py-2 text-sm font-semibold capitalize ${
+                  kindFilter === k ? "bg-blue-600 text-white" : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300"
+                }`}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -385,27 +473,35 @@ export default function WithdrawManager() {
               </th>
               <th className="p-4">ID</th>
               <th className="p-4">User Name</th>
-              <th className="p-4">Withdrawal Details</th>
+              <th className="p-4">Type</th>
+              <th className="p-4">Number</th>
+              <th className="p-4 text-right">Coins</th>
+              <th className="p-4 text-right">Taka</th>
+              <th className="p-4">Date</th>
               <th className="p-4 text-center">Status</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-gray-500">
+                <td colSpan={9} className="p-8 text-center text-gray-500">
                   <Loader2 className="animate-spin inline mr-2" size={20} /> Loading...
                 </td>
               </tr>
             ) : filteredWithdrawals.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-8 text-center text-gray-500">
+                <td colSpan={9} className="p-8 text-center text-gray-500">
                   No withdrawals found.
                 </td>
               </tr>
             ) : (
               filteredWithdrawals.map((withdrawal, index) => {
-                const bdtAmount = ((Number(withdrawal.amount || 0) / 100000) * Number(bdtPerLakh)).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-                
+                const amountTaka = requestTaka(withdrawal, rates);
+                const rate = withdrawal.status === "approved" && withdrawal.paidRate
+                  ? withdrawal.paidRate
+                  : withdrawal.kind ? rates[withdrawal.kind] : 0;
+                const number = withdrawal.accountNumber || withdrawal.accountDetails || "";
+
                 return (
                   <tr
                     key={withdrawal.id}
@@ -427,22 +523,47 @@ export default function WithdrawManager() {
                     <td className="p-4 font-semibold text-gray-800 dark:text-gray-200 align-middle max-w-xs truncate">
                       {withdrawal.userContext?.displayName || "Unknown"}
                     </td>
-                    <td className="p-4 py-3 align-middle">
-                      <div className="flex flex-col gap-1.5 items-start">
-                        <span className="bg-[#ffe4e6] text-rose-600 dark:bg-rose-900/30 dark:text-rose-400 text-[10px] font-bold px-2 py-0.5 rounded tracking-wide">
-                          VIDEO
-                        </span>
-                        <span className="bg-[#e0e7ff] text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400 text-[10px] font-bold px-2 py-0.5 rounded tracking-wide uppercase">
-                          {withdrawal.paymentMethod || "UNKNOWN"}
-                        </span>
-                        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded px-3 py-1 text-xs font-semibold text-gray-800 dark:text-gray-200 mt-1">
-                          {withdrawal.accountNumber || withdrawal.accountDetails || "-"}
-                        </div>
-                        <div className="text-blue-600 dark:text-blue-400 text-xs font-bold mt-1 flex items-center gap-1">
-                          <span className="text-blue-500">💎</span> 
-                          {Number(withdrawal.amount).toLocaleString()} → ৳{bdtAmount}
-                        </div>
+                    <td className="p-4 align-middle">
+                      <span className={`inline-flex items-center gap-1 text-xs font-bold px-2 py-1 rounded ${
+                        withdrawal.kind === "audio"
+                          ? "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400"
+                          : withdrawal.kind === "video"
+                            ? "bg-[#ffe4e6] text-rose-600 dark:bg-rose-900/30 dark:text-rose-400"
+                            : "bg-gray-100 text-gray-500 dark:bg-gray-800"
+                      }`}>
+                        {withdrawal.kind === "audio" ? <Mic size={13} /> : withdrawal.kind === "video" ? <Video size={13} /> : null}
+                        {withdrawal.kind === "audio" ? "Audio" : withdrawal.kind === "video" ? "Video" : "Not set"}
+                      </span>
+                    </td>
+                    <td className="p-4 align-middle">
+                      <span className="text-indigo-600 dark:text-indigo-400 text-xs font-bold uppercase">
+                        {withdrawal.paymentMethod || "Unknown"}
+                      </span>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="font-bold text-gray-900 dark:text-gray-100">{number || "-"}</span>
+                        {number && (
+                          <button
+                            onClick={() => copyNumber(number)}
+                            title="Copy number"
+                            aria-label={`Copy ${number}`}
+                            className="p-1.5 rounded bg-blue-50 text-blue-600 hover:bg-blue-100 dark:bg-blue-900/30 dark:text-blue-400"
+                          >
+                            <Copy size={14} />
+                          </button>
+                        )}
                       </div>
+                    </td>
+                    <td className="p-4 text-right align-middle font-bold text-blue-600 dark:text-blue-400">
+                      💎 {Number(withdrawal.amount).toLocaleString()}
+                    </td>
+                    <td className="p-4 text-right align-middle">
+                      <div className="font-bold text-base text-green-600 dark:text-green-400">
+                        {amountTaka === null || !rate ? "-" : taka(amountTaka)}
+                      </div>
+                      {rate > 0 && <div className="text-xs text-gray-500">1 lakh = {taka(rate)}</div>}
+                    </td>
+                    <td className="p-4 align-middle text-xs text-gray-500">
+                      {withdrawal.createdAt?.toDate?.().toLocaleString() ?? "-"}
                     </td>
                     <td className="p-4 text-center align-middle">
                       {withdrawal.status === "approved" ? (
