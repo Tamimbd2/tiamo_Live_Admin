@@ -412,6 +412,12 @@ const navItems: NavItem[] = [
         allowedRoles: [ROLES.MOTHER],
       },
       {
+        name: "Call Settings",
+        path: "/call-settings",
+        icon: <Percent size={18} />,
+        allowedRoles: [ROLES.MOTHER],
+      },
+      {
         name: "App Update Control",
         path: "/app-update",
         icon: <Rocket size={18} />,

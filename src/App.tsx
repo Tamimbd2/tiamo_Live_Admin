@@ -46,6 +46,7 @@ import NoticeManager from "./pages/Notice/NoticeManager";
 import NotificationNoticeManager from "./pages/Notice/NotificationNoticeManager";
 import PushNotificationManager from "./pages/Notice/PushNotificationManager";
 import CommissionManager from "./pages/Commission/CommissionManager";
+import CallSettingsManager from "./pages/Calls/CallSettingsManager";
 import DeviceBannedManager from "./pages/DeviceBanned/DeviceBannedManager";
 import EmailBlockedManager from "./pages/EmailBlocked/EmailBlockedManager";
 import InboxManager from "./pages/Inbox/InboxManager";
@@ -380,6 +381,12 @@ export default function App() {
               <Route path="/commission-setting" element={
                 <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
                   <CommissionManager />
+                </ProtectedRoute>
+              } />
+
+              <Route path="/call-settings" element={
+                <ProtectedRoute allowedRoles={[ROLES.MOTHER]}>
+                  <CallSettingsManager />
                 </ProtectedRoute>
               } />
 
