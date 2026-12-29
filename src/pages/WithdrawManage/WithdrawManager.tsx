@@ -3,7 +3,7 @@ import { matchesSearch } from "../../utils/userSearch";
 import { type HostKind, type Rates, parseKind, ratesFrom, requestTaka } from "../../utils/withdrawRates";
 import { db } from "../../lib/firebase";
 import { 
-  collection, onSnapshot, query, orderBy, doc, updateDoc, 
+  collection, onSnapshot, query, orderBy, doc, runTransaction, increment,
   getDoc, getDocs, setDoc, serverTimestamp, deleteDoc, where, type FieldValue
 } from "firebase/firestore";
 import { Trash2, Check, Copy, Mic, Settings, Save, Loader2, Video } from "lucide-react";
@@ -23,6 +23,8 @@ interface Withdrawal {
   /** Taka and rate fixed when it was approved. */
   paidBdt?: number;
   paidRate?: number;
+  refunded?: boolean;
+  refundedAmount?: number;
   userContext?: {
     displayName?: string;
     displayId?: string;
@@ -151,13 +153,43 @@ export default function WithdrawManager() {
   /** An approved request keeps its taka when the rate changes later. */
   const statusUpdate = (id: string, status: string) => {
     const w = withdrawals.find((x) => x.id === id);
-    const update: Record<string, FieldValue | string | number | null> = { status, updatedAt: serverTimestamp() };
+    const update: Record<string, FieldValue | string | number | boolean | null> = { status, updatedAt: serverTimestamp() };
     if (status === "approved" && w?.kind && rates[w.kind] > 0) {
       update.paidBdt = requestTaka({ ...w, status: "pending" }, rates);
       update.paidRate = rates[w.kind];
       update.paidKind = w.kind;
     }
     return update;
+  };
+
+  /** Transitions a pending request; rejecting refunds the deducted coins once. */
+  const processStatus = async (id: string, status: "approved" | "rejected"): Promise<boolean> => {
+    const reqRef = doc(db, "WithdrawRequests", id);
+    return runTransaction(db, async (tx) => {
+      const reqSnap = await tx.get(reqRef);
+      if (!reqSnap.exists()) return false;
+      const data = reqSnap.data();
+      if ((data.status || "pending") !== "pending") return false;
+
+      const update = statusUpdate(id, status);
+      if (status === "rejected" && data.refunded !== true) {
+        const refundAmount = Math.max(0, Number(data.diamonds ?? data.amount ?? 0));
+        const uid = String(data.userId || "");
+        if (uid && refundAmount > 0) {
+          const userRef = doc(db, "users", uid);
+          const userSnap = await tx.get(userRef);
+          if (userSnap.exists()) {
+            tx.update(userRef, { balance: increment(refundAmount) });
+            update.refunded = true;
+            update.refundedAmount = refundAmount;
+            update.refundedAt = serverTimestamp();
+          }
+        }
+      }
+
+      tx.update(reqRef, update);
+      return true;
+    });
   };
 
   const copyNumber = async (value: string) => {
@@ -172,8 +204,17 @@ export default function WithdrawManager() {
   const handleUpdateStatus = async (id: string, status: "approved" | "rejected") => {
     const loadingToast = toast.loading(`Marking as ${status}...`);
     try {
-      await updateDoc(doc(db, "WithdrawRequests", id), statusUpdate(id, status));
-      toast.success(`Withdrawal ${status} successfully`, { id: loadingToast });
+      const updated = await processStatus(id, status);
+      if (!updated) {
+        toast.error("Request already processed", { id: loadingToast });
+        return;
+      }
+      toast.success(
+        status === "rejected"
+          ? "Withdrawal rejected and coins refunded"
+          : "Withdrawal approved successfully",
+        { id: loadingToast }
+      );
     } catch (error) {
       console.error(error);
       toast.error(`Failed to update status`, { id: loadingToast });
@@ -195,15 +236,20 @@ export default function WithdrawManager() {
     }
 
     try {
-      const promises = Array.from(selectedIds).map((id) => {
-        if (bulkAction === "delete") {
-          return deleteDoc(doc(db, "WithdrawRequests", id));
-        } else {
-          return updateDoc(doc(db, "WithdrawRequests", id), statusUpdate(id, bulkAction));
-        }
-      });
-      await Promise.all(promises);
-      toast.success(`Successfully ${bulkAction === "delete" ? "deleted" : `marked as ${bulkAction}`} ${selectedIds.size} request(s)`);
+      const ids = Array.from(selectedIds);
+      if (bulkAction === "delete") {
+        await Promise.all(ids.map((id) => deleteDoc(doc(db, "WithdrawRequests", id))));
+        toast.success(`Successfully deleted ${ids.length} request(s)`);
+      } else {
+        const nextStatus = bulkAction as "approved" | "rejected";
+        const results = await Promise.all(ids.map((id) => processStatus(id, nextStatus)));
+        const count = results.filter(Boolean).length;
+        toast.success(
+          nextStatus === "rejected"
+            ? `Rejected ${count} pending request(s) and refunded coins`
+            : `Approved ${count} pending request(s)`
+        );
+      }
       setSelectedIds(new Set());
       setBulkAction("");
     } catch (error) {
@@ -571,8 +617,15 @@ export default function WithdrawManager() {
                           <Check size={16} strokeWidth={3} />
                         </div>
                       ) : withdrawal.status === "rejected" ? (
-                        <div className="px-3 py-1 bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 rounded-full text-xs font-bold inline-block">
-                          Rejected
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span className="px-3 py-1 bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400 rounded-full text-xs font-bold inline-block">
+                            Rejected
+                          </span>
+                          {withdrawal.refunded && (
+                            <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                              Coins refunded
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <div className="flex flex-col gap-2">
